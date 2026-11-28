@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-28
+
+### Added
+
+- **End-to-End HTTP/HTTPS Latency Probe:** Measures DNS, TCP, TLS, TTFB, and total HTTP latency across target URLs and stores results in `http_samples`, exposed in `dnsbench report` and `dnsbench serve`.
+- **Custom Resolver Configuration & Discovery:** Added `DNSBENCH_RESOLVERS`, `DNSBENCH_RESOLVERS_FILE`, and `--resolver` / `--resolvers-file` flags along with local resolver discovery support.
+
+### Changed
+
+- **SQLite Storage & Default Cadence:** Enabled incremental auto-vacuum for new SQLite databases to reclaim pruned pages, and updated defaults to a `2m` probe interval and `14`-day retention.
+
 ## [0.1.1] - 2026-11-28
 
 ### Added
