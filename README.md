@@ -51,6 +51,9 @@ go build -o bin/dnsbench ./cmd/dnsbench
 | `DNSBENCH_TIMEOUT` | Per-query timeout (Go duration) | `2s` | No |
 | `DNSBENCH_RETENTION_DAYS` | Days to retain raw probe samples in SQLite | `14` | No |
 | `DNSBENCH_HTTP_ADDR` | Local HTTP bind address for `dnsbench serve` | `127.0.0.1:8080` | No |
+| `DNSBENCH_ISP_RESOLVER` | Custom ISP resolver IP or `host:port` (overrides auto-discovery) | *(auto-discovered)* | No |
+| `DNSBENCH_RESOLVERS` | Comma-separated custom resolvers (`[name=]ip[:port]` or `[name=]https://...`) | — | No |
+| `DNSBENCH_RESOLVERS_FILE` | Path to a JSON file defining custom resolvers (replaces defaults) | — | No |
 
 ## Usage
 
@@ -61,6 +64,8 @@ go build -o bin/dnsbench ./cmd/dnsbench
 # Run continuous DNS & GeoDNS probe daemon (or --once for a single cycle)
 ./bin/dnsbench run --db ./data/dnsbench.db --interval 2m
 ./bin/dnsbench run --db ./data/dnsbench.db --once --isp-resolver 192.168.1.1
+./bin/dnsbench run --db ./data/dnsbench.db --once --resolver corp=10.0.0.53 --resolver mydoh=https://dns.example.com/dns-query
+./bin/dnsbench run --db ./data/dnsbench.db --once --resolvers-file ./resolvers.json
 
 # Aggregate probe samples from SQLite (table or json)
 ./bin/dnsbench report --db ./data/dnsbench.db --since 24h --format table

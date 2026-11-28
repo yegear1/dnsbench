@@ -32,6 +32,9 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	retentionDays := fs.Int("retention-days", cfg.RetentionDays, "Days to retain raw samples")
 	stagger := fs.Duration("stagger", cfg.StaggerSpacing, "Delay between queries in a cycle")
 	ispResolver := fs.String("isp-resolver", "", "Optional custom ISP resolver IP or host:port")
+	resolversFile := fs.String("resolvers-file", "", "Optional JSON file defining custom resolvers (replaces defaults)")
+	var customResolvers stringSliceFlag
+	fs.Var(&customResolvers, "resolver", "Custom resolver in [name=]ip[:port] or [name=]https://... format (repeatable)")
 	geoDNSEvery := fs.Int("geodns-every", 10, "Run GeoDNS route probe every N cycles (0 disables)")
 	httpEvery := fs.Int("http-every", 10, "Run HTTP end-to-end probe every N cycles (0 disables)")
 	coldTLSEvery := fs.Int("cold-tls-every", 10, "Reset TLS connections every N cycles (0 disables)")
@@ -47,13 +50,31 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	cfg.RetentionDays = *retentionDays
 	cfg.StaggerSpacing = *stagger
 
+	if rawFile := strings.TrimSpace(*resolversFile); rawFile != "" {
+		loaded, err := config.LoadResolversFile(rawFile)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: invalid --resolvers-file %q: %v\n", rawFile, err)
+			return 2
+		}
+		cfg.Resolvers = loaded
+	}
+
+	for _, spec := range customResolvers {
+		r, err := config.ParseCustomResolverSpec(spec)
+		if err != nil {
+			fmt.Fprintf(stderr, "error: invalid --resolver %q: %v\n", spec, err)
+			return 2
+		}
+		cfg.Resolvers = config.ReplaceOrAppendResolver(cfg.Resolvers, r)
+	}
+
 	if rawISP := strings.TrimSpace(*ispResolver); rawISP != "" {
 		r, err := config.ParseCustomResolver("isp", rawISP)
 		if err != nil {
 			fmt.Fprintf(stderr, "error: invalid --isp-resolver %q: %v\n", rawISP, err)
 			return 2
 		}
-		cfg.Resolvers = append(cfg.Resolvers, r)
+		cfg.Resolvers = config.ReplaceOrAppendResolver(cfg.Resolvers, r)
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -101,4 +122,15 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+type stringSliceFlag []string
+
+func (s *stringSliceFlag) String() string {
+	return strings.Join(*s, ",")
+}
+
+func (s *stringSliceFlag) Set(value string) error {
+	*s = append(*s, value)
+	return nil
 }
