@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -172,6 +173,84 @@ func TestRunnerOnce(t *testing.T) {
 	if st.probeBatches != 1 || st.geoBatches != 1 || st.httpBatches != 1 || st.pruneCalls != 1 {
 		t.Fatalf("unexpected store counts: probe=%d geo=%d http=%d prune=%d",
 			st.probeBatches, st.geoBatches, st.httpBatches, st.pruneCalls)
+	}
+
+	logOutput := logs.String()
+	expected := []string{
+		"cycle 1 starting (resolvers=1 domains=",
+		"cycle 1: dns probe starting (resolvers=1 domains=",
+		"cycle 1: dns probe finished (samples=1 duration=",
+		"cycle 1: geodns probe starting (resolvers=1 domains=",
+		"cycle 1: geodns probe finished (samples=1 duration=",
+		"cycle 1: http probe starting (resolvers=1 targets=",
+		"cycle 1: http probe finished (samples=1 duration=",
+		"cycle 1 finished (duration=",
+		"run finished (cycles=1 duration=",
+	}
+	for _, want := range expected {
+		if !strings.Contains(logOutput, want) {
+			t.Fatalf("expected log output to contain %q, got:\n%s", want, logOutput)
+		}
+	}
+}
+
+func TestRunnerProgressLogsWithClockAndSkippedPhases(t *testing.T) {
+	prober := &fakeProber{}
+	st := &fakeStore{}
+	var logs bytes.Buffer
+
+	var mu sync.Mutex
+	current := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	stepClock := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		current = current.Add(100 * time.Millisecond)
+		return current
+	}
+
+	runner, err := NewRunner(prober, st, Options{
+		Config:      testConfig(),
+		GeoDNSEvery: 2,
+		HTTPEvery:   0,
+		LogOut:      &logs,
+		Now:         stepClock,
+	})
+	if err != nil {
+		t.Fatalf("new runner: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
+	defer cancel()
+
+	if err := runner.Run(ctx); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	logOutput := logs.String()
+	for _, want := range []string{
+		"cycle 1 starting",
+		"cycle 1: dns probe starting",
+		"cycle 1: dns probe finished (samples=1 duration=100ms)",
+		"cycle 1: geodns probe starting",
+		"cycle 1: geodns probe finished (samples=1 duration=100ms)",
+		"cycle 1 finished (duration=600ms)",
+		"cycle 2 starting",
+		"cycle 2: dns probe finished (samples=1 duration=100ms)",
+		"run finished (cycles=",
+	} {
+		if !strings.Contains(logOutput, want) {
+			t.Fatalf("expected log output to contain %q, got:\n%s", want, logOutput)
+		}
+	}
+
+	for _, unwanted := range []string{
+		"cycle 1: http probe",
+		"cycle 2: geodns probe",
+		"cycle 2: http probe",
+	} {
+		if strings.Contains(logOutput, unwanted) {
+			t.Fatalf("did not expect log output to contain %q, got:\n%s", unwanted, logOutput)
+		}
 	}
 }
 

@@ -86,6 +86,7 @@ func NewRunner(prober Prober, store SampleStore, opts Options) (*Runner, error) 
 
 // Run executes probe cycles on the configured interval until ctx is cancelled or Once completes.
 func (r *Runner) Run(ctx context.Context) error {
+	runStart := r.now()
 	var cycle int
 	var lastPrune time.Time
 
@@ -93,6 +94,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		return err
 	}
 	if r.opts.Once || ctx.Err() != nil {
+		fmt.Fprintf(r.logOut, "run finished (cycles=%d duration=%s)\n", cycle, r.now().Sub(runStart).Round(time.Millisecond))
 		return nil
 	}
 
@@ -102,6 +104,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
+			fmt.Fprintf(r.logOut, "run finished (cycles=%d duration=%s)\n", cycle, r.now().Sub(runStart).Round(time.Millisecond))
 			return nil
 		case <-ticker.C:
 			if err := r.executeCycle(ctx, &cycle, &lastPrune); err != nil && !errors.Is(err, context.Canceled) {
@@ -114,10 +117,38 @@ func (r *Runner) Run(ctx context.Context) error {
 func (r *Runner) executeCycle(ctx context.Context, cycle *int, lastPrune *time.Time) error {
 	*cycle++
 	c := *cycle
+	cycleStart := r.now()
+
+	fmt.Fprintf(r.logOut, "cycle %d starting (resolvers=%d domains=%d)\n", c, len(r.opts.Config.Resolvers), len(r.opts.Config.Domains))
 
 	if r.opts.ColdTLSEvery > 0 && c > 1 && (c-1)%r.opts.ColdTLSEvery == 0 {
 		r.prober.ResetTLSState()
 	}
+
+	if err := r.runDNSPhase(ctx, c); err != nil {
+		return err
+	}
+
+	if r.opts.GeoDNSEvery > 0 && (c-1)%r.opts.GeoDNSEvery == 0 {
+		if err := r.runGeoDNSPhase(ctx, c); err != nil {
+			return err
+		}
+	}
+
+	if r.opts.HTTPEvery > 0 && (c-1)%r.opts.HTTPEvery == 0 {
+		if err := r.runHTTPPhase(ctx, c); err != nil {
+			return err
+		}
+	}
+
+	r.maybePrune(ctx, lastPrune)
+	fmt.Fprintf(r.logOut, "cycle %d finished (duration=%s)\n", c, r.now().Sub(cycleStart).Round(time.Millisecond))
+	return nil
+}
+
+func (r *Runner) runDNSPhase(ctx context.Context, cycle int) error {
+	phaseStart := r.now()
+	fmt.Fprintf(r.logOut, "cycle %d: dns probe starting (resolvers=%d domains=%d)\n", cycle, len(r.opts.Config.Resolvers), len(r.opts.Config.Domains))
 
 	samples, err := r.prober.RunCycle(ctx, r.opts.Config.Resolvers, r.opts.Config.Domains)
 	// INVARIANT: Persist partial samples collected before context cancellation so shutdown preserves completed measurements.
@@ -129,50 +160,59 @@ func (r *Runner) executeCycle(ctx context.Context, cycle *int, lastPrune *time.T
 			return fmt.Errorf("insert probe batch: %w", insertErr)
 		}
 	}
+	fmt.Fprintf(r.logOut, "cycle %d: dns probe finished (samples=%d duration=%s)\n", cycle, len(samples), r.now().Sub(phaseStart).Round(time.Millisecond))
 	if err != nil {
 		return fmt.Errorf("run probe cycle: %w", err)
 	}
+	return nil
+}
 
-	if r.opts.GeoDNSEvery > 0 && (c-1)%r.opts.GeoDNSEvery == 0 {
-		geoSamples, geoErr := r.prober.RunGeoDNSCycle(
-			ctx,
-			r.opts.Config.Resolvers,
-			r.opts.Config.Domains,
-			r.opts.GeoDNSOptions,
-		)
-		if len(geoSamples) > 0 {
-			writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			insertErr := r.store.InsertGeoDNSBatch(writeCtx, geoSamples)
-			cancel()
-			if insertErr != nil {
-				return fmt.Errorf("insert geodns batch: %w", insertErr)
-			}
-		}
-		if geoErr != nil {
-			return fmt.Errorf("run geodns cycle: %w", geoErr)
+func (r *Runner) runGeoDNSPhase(ctx context.Context, cycle int) error {
+	phaseStart := r.now()
+	fmt.Fprintf(r.logOut, "cycle %d: geodns probe starting (resolvers=%d domains=%d)\n", cycle, len(r.opts.Config.Resolvers), len(r.opts.Config.Domains))
+
+	geoSamples, geoErr := r.prober.RunGeoDNSCycle(
+		ctx,
+		r.opts.Config.Resolvers,
+		r.opts.Config.Domains,
+		r.opts.GeoDNSOptions,
+	)
+	if len(geoSamples) > 0 {
+		writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		insertErr := r.store.InsertGeoDNSBatch(writeCtx, geoSamples)
+		cancel()
+		if insertErr != nil {
+			return fmt.Errorf("insert geodns batch: %w", insertErr)
 		}
 	}
+	fmt.Fprintf(r.logOut, "cycle %d: geodns probe finished (samples=%d duration=%s)\n", cycle, len(geoSamples), r.now().Sub(phaseStart).Round(time.Millisecond))
+	if geoErr != nil {
+		return fmt.Errorf("run geodns cycle: %w", geoErr)
+	}
+	return nil
+}
 
-	if r.opts.HTTPEvery > 0 && (c-1)%r.opts.HTTPEvery == 0 {
-		httpSamples, httpErr := r.prober.RunHTTPCycle(
-			ctx,
-			r.opts.Config.Resolvers,
-			r.opts.Config.HTTPTargets,
-		)
-		if len(httpSamples) > 0 {
-			writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			insertErr := r.store.InsertHTTPBatch(writeCtx, httpSamples)
-			cancel()
-			if insertErr != nil {
-				return fmt.Errorf("insert http batch: %w", insertErr)
-			}
-		}
-		if httpErr != nil {
-			return fmt.Errorf("run http cycle: %w", httpErr)
+func (r *Runner) runHTTPPhase(ctx context.Context, cycle int) error {
+	phaseStart := r.now()
+	fmt.Fprintf(r.logOut, "cycle %d: http probe starting (resolvers=%d targets=%d)\n", cycle, len(r.opts.Config.Resolvers), len(r.opts.Config.HTTPTargets))
+
+	httpSamples, httpErr := r.prober.RunHTTPCycle(
+		ctx,
+		r.opts.Config.Resolvers,
+		r.opts.Config.HTTPTargets,
+	)
+	if len(httpSamples) > 0 {
+		writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		insertErr := r.store.InsertHTTPBatch(writeCtx, httpSamples)
+		cancel()
+		if insertErr != nil {
+			return fmt.Errorf("insert http batch: %w", insertErr)
 		}
 	}
-
-	r.maybePrune(ctx, lastPrune)
+	fmt.Fprintf(r.logOut, "cycle %d: http probe finished (samples=%d duration=%s)\n", cycle, len(httpSamples), r.now().Sub(phaseStart).Round(time.Millisecond))
+	if httpErr != nil {
+		return fmt.Errorf("run http cycle: %w", httpErr)
+	}
 	return nil
 }
 
