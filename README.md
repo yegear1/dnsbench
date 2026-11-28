@@ -58,9 +58,20 @@ go build -o bin/dnsbench ./cmd/dnsbench
 # Show version and CLI usage
 ./bin/dnsbench --version
 
+# Run continuous DNS & GeoDNS probe daemon (or --once for a single cycle)
+./bin/dnsbench run --db ./data/dnsbench.db --interval 30s
+./bin/dnsbench run --db ./data/dnsbench.db --once --isp-resolver 192.168.1.1
+
 # Aggregate probe samples from SQLite (table or json)
 ./bin/dnsbench report --db ./data/dnsbench.db --since 24h --format table
 ./bin/dnsbench report --db ./data/dnsbench.db --resolver cloudflare --format json
+
+# Export raw probe or GeoDNS samples (csv or json)
+./bin/dnsbench export --db ./data/dnsbench.db --format csv --since 24h --out samples.csv
+./bin/dnsbench export --db ./data/dnsbench.db --kind geodns --format json --since 24h
+
+# Start local HTTP dashboard and JSON API
+./bin/dnsbench serve --db ./data/dnsbench.db --addr 127.0.0.1:8080
 ```
 
 ## Development

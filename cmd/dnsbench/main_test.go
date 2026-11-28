@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -117,5 +119,58 @@ func TestReportEmptyAndInvalidFlags(t *testing.T) {
 	code = runWithIO([]string{"report", "--db", dbPath, "--format", "xml"}, &stdout, &stderr)
 	if code != 2 {
 		t.Fatalf("expected exit 2 for invalid format, got %d", code)
+	}
+}
+
+func TestExportCSVAndJSONCLI(t *testing.T) {
+	dbPath := seedTestDB(t)
+	var stdout, stderr bytes.Buffer
+
+	code := runWithIO([]string{"export", "--db", dbPath, "--format", "csv", "--resolver", "cloudflare"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("expected exit 0 for csv export, got %d (stderr: %s)", code, stderr.String())
+	}
+	rows, err := csv.NewReader(&stdout).ReadAll()
+	if err != nil {
+		t.Fatalf("parse exported csv: %v", err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("expected header + 2 rows, got %d", len(rows))
+	}
+
+	outFile := filepath.Join(t.TempDir(), "export.json")
+	stdout.Reset()
+	stderr.Reset()
+	code = runWithIO([]string{"export", "--db", dbPath, "--format", "json", "--out", outFile}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("expected exit 0 for json file export, got %d (stderr: %s)", code, stderr.String())
+	}
+	data, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatalf("read exported file: %v", err)
+	}
+	var samples []probe.ProbeSample
+	if err := json.Unmarshal(data, &samples); err != nil {
+		t.Fatalf("unmarshal exported json: %v", err)
+	}
+	if len(samples) != 3 {
+		t.Fatalf("expected 3 exported samples, got %d", len(samples))
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = runWithIO([]string{"export", "--db", dbPath, "--kind", "invalid"}, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("expected exit 2 for invalid kind, got %d", code)
+	}
+}
+
+func TestRunAndServeFlagValidation(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := runWithIO([]string{"run", "--geodns-every", "-1"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("expected exit 2 for negative geodns-every, got %d", code)
+	}
+	if code := runWithIO([]string{"serve", "--since", "-5m"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("expected exit 2 for negative serve --since, got %d", code)
 	}
 }
