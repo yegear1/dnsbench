@@ -7,13 +7,7 @@
 
 ## Active Task
 
-### [02.2] Continuous Daemon & Export
-
-Implement `dnsbench run`, `dnsbench export` (CSV/JSON), and optional `dnsbench serve` local web dashboard.
-
-- [ ] Implement `dnsbench run` continuous probe daemon with staggered cycles, GeoDNS probing, and retention pruning.
-- [ ] Implement `dnsbench export` supporting CSV and JSON output formats with time/resolver/protocol filters.
-- [ ] Implement optional `dnsbench serve` local HTTP dashboard/API and add unit/integration tests (`go test ./...` passes).
+*(No active task — all tasks in the current milestone are complete. See Backlog or Release / Cycle Wrap-up.)*
 
 ---
 
@@ -26,6 +20,7 @@ Implement `dnsbench run`, `dnsbench export` (CSV/JSON), and optional `dnsbench s
 | [01.1] | Core Probe Engine & SQLite Store | `8399b73` | 2026-11-28 |
 | [01.2] | Statistical Aggregator & CLI Report | `21f9abf` | 2026-11-28 |
 | [02.1] | GeoDNS / CDN Route Quality Probe | `27ff8f4` | 2026-11-28 |
+| [02.2] | Continuous Daemon & Export | `6abb82f` | 2026-11-28 |
 
 ---
 
