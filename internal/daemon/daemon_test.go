@@ -15,6 +15,7 @@ type fakeProber struct {
 	mu          sync.Mutex
 	probeCycles int
 	geoCycles   int
+	httpCycles  int
 	tlsResets   int
 }
 
@@ -54,6 +55,32 @@ func (f *fakeProber) RunGeoDNSCycle(_ context.Context, resolvers []config.Resolv
 	}, nil
 }
 
+func (f *fakeProber) RunHTTPCycle(_ context.Context, resolvers []config.Resolver, urls []string) ([]probe.HTTPSample, error) {
+	f.mu.Lock()
+	f.httpCycles++
+	f.mu.Unlock()
+	targetURL := "https://example.com/"
+	if len(urls) > 0 {
+		targetURL = urls[0]
+	}
+	return []probe.HTTPSample{
+		{
+			Timestamp:  time.Now().UTC(),
+			Resolver:   resolvers[0].Name,
+			Protocol:   config.ProtocolUDP,
+			URL:        targetURL,
+			Domain:     "example.com",
+			ResolvedIP: "93.184.216.34",
+			StatusCode: 200,
+			DNSMs:      4.0,
+			TCPMs:      8.0,
+			TLSMs:      12.0,
+			TTFBMs:     24.0,
+			TotalMs:    28.0,
+		},
+	}, nil
+}
+
 func (f *fakeProber) ResetTLSState() {
 	f.mu.Lock()
 	f.tlsResets++
@@ -64,6 +91,7 @@ type fakeStore struct {
 	mu           sync.Mutex
 	probeBatches int
 	geoBatches   int
+	httpBatches  int
 	pruneCalls   int
 	lastCutoff   time.Time
 }
@@ -86,6 +114,15 @@ func (s *fakeStore) InsertGeoDNSBatch(_ context.Context, samples []probe.GeoDNSS
 	return nil
 }
 
+func (s *fakeStore) InsertHTTPBatch(_ context.Context, samples []probe.HTTPSample) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(samples) > 0 {
+		s.httpBatches++
+	}
+	return nil
+}
+
 func (s *fakeStore) PruneOlderThan(_ context.Context, cutoff time.Time) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -104,6 +141,7 @@ func testConfig() config.Config {
 		StaggerSpacing: 0,
 		Resolvers:      config.DefaultResolvers()[:1],
 		Domains:        config.DefaultDomains(),
+		HTTPTargets:    config.DefaultHTTPTargets(),
 	}
 }
 
@@ -115,6 +153,7 @@ func TestRunnerOnce(t *testing.T) {
 	runner, err := NewRunner(prober, st, Options{
 		Config:      testConfig(),
 		GeoDNSEvery: 1,
+		HTTPEvery:   1,
 		Once:        true,
 		LogOut:      &logs,
 	})
@@ -126,11 +165,13 @@ func TestRunnerOnce(t *testing.T) {
 		t.Fatalf("run once: %v", err)
 	}
 
-	if prober.probeCycles != 1 || prober.geoCycles != 1 {
-		t.Fatalf("expected 1 probe and 1 geodns cycle, got probe=%d geo=%d", prober.probeCycles, prober.geoCycles)
+	if prober.probeCycles != 1 || prober.geoCycles != 1 || prober.httpCycles != 1 {
+		t.Fatalf("expected 1 probe, 1 geodns, and 1 http cycle, got probe=%d geo=%d http=%d",
+			prober.probeCycles, prober.geoCycles, prober.httpCycles)
 	}
-	if st.probeBatches != 1 || st.geoBatches != 1 || st.pruneCalls != 1 {
-		t.Fatalf("unexpected store counts: probe=%d geo=%d prune=%d", st.probeBatches, st.geoBatches, st.pruneCalls)
+	if st.probeBatches != 1 || st.geoBatches != 1 || st.httpBatches != 1 || st.pruneCalls != 1 {
+		t.Fatalf("unexpected store counts: probe=%d geo=%d http=%d prune=%d",
+			st.probeBatches, st.geoBatches, st.httpBatches, st.pruneCalls)
 	}
 }
 

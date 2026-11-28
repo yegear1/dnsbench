@@ -19,6 +19,7 @@ import (
 type ReadStore interface {
 	QuerySamples(ctx context.Context, filter store.SampleFilter) ([]probe.ProbeSample, error)
 	QueryGeoDNSSamples(ctx context.Context, filter store.GeoDNSFilter) ([]probe.GeoDNSSample, error)
+	QueryHTTPSamples(ctx context.Context, filter store.HTTPFilter) ([]probe.HTTPSample, error)
 }
 
 // Options configures default query windows for the HTTP server.
@@ -52,6 +53,7 @@ func NewHandler(st ReadStore, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/summary", s.handleSummary)
 	mux.HandleFunc("GET /api/geodns", s.handleGeoDNS)
+	mux.HandleFunc("GET /api/http", s.handleHTTP)
 	return mux
 }
 
@@ -150,6 +152,48 @@ func (s *Server) handleGeoDNS(w http.ResponseWriter, r *http.Request) {
 	}
 	if samples == nil {
 		samples = []probe.GeoDNSSample{}
+	}
+	writeJSON(w, http.StatusOK, samples)
+}
+
+func (s *Server) handleHTTP(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	now := time.Now()
+
+	since, err := parseSince(q.Get("since"), s.opts.DefaultSince, now)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid since: %v", err))
+		return
+	}
+	until, err := parseTimeOrDuration(q.Get("until"), now)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid until: %v", err))
+		return
+	}
+
+	limit := 100
+	if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
+		parsed, err := strconv.Atoi(rawLimit)
+		if err != nil || parsed < 0 {
+			writeError(w, http.StatusBadRequest, "limit must be a non-negative integer")
+			return
+		}
+		limit = parsed
+	}
+
+	samples, err := s.store.QueryHTTPSamples(r.Context(), store.HTTPFilter{
+		Resolver: strings.TrimSpace(q.Get("resolver")),
+		Domain:   strings.TrimSpace(q.Get("domain")),
+		Since:    since,
+		Until:    until,
+		Limit:    limit,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, fmt.Sprintf("query http samples: %v", err))
+		return
+	}
+	if samples == nil {
+		samples = []probe.HTTPSample{}
 	}
 	writeJSON(w, http.StatusOK, samples)
 }

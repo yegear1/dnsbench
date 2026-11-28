@@ -56,6 +56,7 @@ type Config struct {
 	StaggerSpacing time.Duration  `json:"stagger_spacing"`
 	Resolvers      []Resolver     `json:"resolvers"`
 	Domains        []TargetDomain `json:"domains"`
+	HTTPTargets    []string       `json:"http_targets"`
 }
 
 // DefaultConfig returns a Config populated with defaults and environment overrides.
@@ -69,6 +70,7 @@ func DefaultConfig() (Config, error) {
 		StaggerSpacing: 200 * time.Millisecond,
 		Resolvers:      DefaultResolvers(),
 		Domains:        DefaultDomains(),
+		HTTPTargets:    DefaultHTTPTargets(),
 	}
 
 	if err := cfg.applyEnv(); err != nil {
@@ -219,5 +221,14 @@ func DefaultDomains() []TargetDomain {
 		{Domain: "example.com", Profile: ProfileUncached},
 		{Domain: "leagueoflegends.com", Profile: ProfileGaming},
 		{Domain: "steampowered.com", Profile: ProfileGaming},
+	}
+}
+
+// DefaultHTTPTargets returns representative HTTPS URLs for end-to-end HTTP probing.
+func DefaultHTTPTargets() []string {
+	return []string{
+		"https://www.cloudflare.com/",
+		"https://www.google.com/",
+		"https://example.com/",
 	}
 }

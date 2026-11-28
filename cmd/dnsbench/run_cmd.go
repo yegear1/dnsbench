@@ -33,6 +33,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	stagger := fs.Duration("stagger", cfg.StaggerSpacing, "Delay between queries in a cycle")
 	ispResolver := fs.String("isp-resolver", "", "Optional custom ISP resolver IP or host:port")
 	geoDNSEvery := fs.Int("geodns-every", 10, "Run GeoDNS route probe every N cycles (0 disables)")
+	httpEvery := fs.Int("http-every", 10, "Run HTTP end-to-end probe every N cycles (0 disables)")
 	coldTLSEvery := fs.Int("cold-tls-every", 10, "Reset TLS connections every N cycles (0 disables)")
 	once := fs.Bool("once", false, "Run a single probe cycle and exit")
 
@@ -59,8 +60,8 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "error: invalid configuration: %v\n", err)
 		return 2
 	}
-	if *geoDNSEvery < 0 || *coldTLSEvery < 0 {
-		fmt.Fprintln(stderr, "error: --geodns-every and --cold-tls-every must be >= 0")
+	if *geoDNSEvery < 0 || *httpEvery < 0 || *coldTLSEvery < 0 {
+		fmt.Fprintln(stderr, "error: --geodns-every, --http-every, and --cold-tls-every must be >= 0")
 		return 2
 	}
 
@@ -80,6 +81,7 @@ func runDaemon(args []string, stdout, stderr io.Writer) int {
 	runner, err := daemon.NewRunner(prober, st, daemon.Options{
 		Config:        cfg,
 		GeoDNSEvery:   *geoDNSEvery,
+		HTTPEvery:     *httpEvery,
 		ColdTLSEvery:  *coldTLSEvery,
 		Once:          *once,
 		GeoDNSOptions: probe.DefaultGeoDNSOptions(),

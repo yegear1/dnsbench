@@ -43,6 +43,9 @@ func TestDefaultConfigAndEnvOverrides(t *testing.T) {
 	if !foundISP {
 		t.Fatalf("expected custom ISP resolver in config, got %+v", cfg.Resolvers)
 	}
+	if len(cfg.HTTPTargets) == 0 {
+		t.Fatal("expected non-empty DefaultHTTPTargets in DefaultConfig")
+	}
 }
 
 func TestDefaultConfigInvalidEnv(t *testing.T) {

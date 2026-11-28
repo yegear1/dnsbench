@@ -64,6 +64,25 @@ func seedStore(t *testing.T) *store.Store {
 	}); err != nil {
 		t.Fatalf("insert geodns: %v", err)
 	}
+
+	if err := st.InsertHTTPBatch(context.Background(), []probe.HTTPSample{
+		{
+			Timestamp:  now.Add(-3 * time.Minute),
+			Resolver:   "cloudflare",
+			Protocol:   config.ProtocolUDP,
+			URL:        "https://www.cloudflare.com/",
+			Domain:     "www.cloudflare.com",
+			ResolvedIP: "104.16.132.229",
+			StatusCode: 200,
+			DNSMs:      4.5,
+			TCPMs:      9.0,
+			TLSMs:      13.5,
+			TTFBMs:     25.0,
+			TotalMs:    30.0,
+		},
+	}); err != nil {
+		t.Fatalf("insert http: %v", err)
+	}
 	return st
 }
 
@@ -115,6 +134,20 @@ func TestServerEndpoints(t *testing.T) {
 	}
 	if len(geo) != 1 || geo[0].ResolvedIP != "1.2.3.4" {
 		t.Fatalf("unexpected geodns payload: %+v", geo)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/http?resolver=cloudflare&domain=www.cloudflare.com&limit=10", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unexpected http code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var httpSamples []probe.HTTPSample
+	if err := json.Unmarshal(rec.Body.Bytes(), &httpSamples); err != nil {
+		t.Fatalf("decode http: %v", err)
+	}
+	if len(httpSamples) != 1 || httpSamples[0].StatusCode != 200 || httpSamples[0].ResolvedIP != "104.16.132.229" {
+		t.Fatalf("unexpected http payload: %+v", httpSamples)
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/api/summary?since=not-a-duration", nil)

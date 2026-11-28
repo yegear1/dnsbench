@@ -33,6 +33,7 @@ func runReport(args []string, stdout, stderr io.Writer) int {
 	untilStr := fs.String("until", "", "End time (RFC3339)")
 	peakStart := fs.Int("peak-start", 18, "Peak window start hour (0-23)")
 	peakEnd := fs.Int("peak-end", 23, "Peak window end hour (0-23)")
+	httpMode := fs.Bool("http", false, "Report aggregated HTTP end-to-end probe medians (p50)")
 	format := fs.String("format", "table", "Output format (table or json)")
 
 	if err := fs.Parse(args); err != nil {
@@ -65,6 +66,10 @@ func runReport(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer st.Close()
+
+	if *httpMode {
+		return runHTTPReport(st, strings.TrimSpace(*resolver), sinceTime, untilTime, *format, stdout, stderr)
+	}
 
 	samples, err := st.QuerySamples(context.Background(), store.SampleFilter{
 		Resolver:      strings.TrimSpace(*resolver),
@@ -139,6 +144,66 @@ func renderTable(w io.Writer, rep stats.Report) {
 			g.Peak.P50Ms,
 			g.OffPeak.P50Ms,
 			g.CompositeScore,
+		)
+	}
+	_ = tw.Flush()
+}
+
+func runHTTPReport(
+	st *store.Store,
+	resolver string,
+	sinceTime time.Time,
+	untilTime time.Time,
+	format string,
+	stdout io.Writer,
+	stderr io.Writer,
+) int {
+	samples, err := st.QueryHTTPSamples(context.Background(), store.HTTPFilter{
+		Resolver: resolver,
+		Since:    sinceTime,
+		Until:    untilTime,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "error: query http samples: %v\n", err)
+		return 1
+	}
+
+	rep := stats.AggregateHTTP(samples)
+	if format == "json" {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(rep); err != nil {
+			fmt.Fprintf(stderr, "error: encode json: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
+	renderHTTPTable(stdout, rep)
+	return 0
+}
+
+func renderHTTPTable(w io.Writer, rep stats.HTTPReport) {
+	if rep.TotalSamples == 0 || len(rep.Groups) == 0 {
+		fmt.Fprintln(w, "No HTTP probe samples found.")
+		return
+	}
+
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "RESOLVER\tDOMAIN\tSAMPLES\tERR%\tDNS_P50(ms)\tTCP_P50(ms)\tTLS_P50(ms)\tTTFB_P50(ms)\tTOTAL_P50(ms)")
+	for _, g := range rep.Groups {
+		fmt.Fprintf(
+			tw,
+			"%s\t%s\t%d\t%.1f%%\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\n",
+			g.Resolver,
+			g.Domain,
+			g.Count,
+			g.ErrorRate*100.0,
+			g.DNSP50Ms,
+			g.TCPP50Ms,
+			g.TLSP50Ms,
+			g.TTFBP50Ms,
+			g.TotalP50Ms,
 		)
 	}
 	_ = tw.Flush()

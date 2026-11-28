@@ -240,3 +240,104 @@ func computeCompositeScore(w WindowStats) float64 {
 	}
 	return math.Round(raw*100) / 100
 }
+
+// HTTPGroupStats holds median (p50) HTTP/HTTPS breakdown latencies for a (Resolver, Domain) pair.
+type HTTPGroupStats struct {
+	Resolver     string  `json:"resolver"`
+	Domain       string  `json:"domain"`
+	Count        int     `json:"count"`
+	SuccessCount int     `json:"success_count"`
+	ErrorCount   int     `json:"error_count"`
+	ErrorRate    float64 `json:"error_rate"`
+	DNSP50Ms     float64 `json:"dns_p50_ms"`
+	TCPP50Ms     float64 `json:"tcp_p50_ms"`
+	TLSP50Ms     float64 `json:"tls_p50_ms"`
+	TTFBP50Ms    float64 `json:"ttfb_p50_ms"`
+	TotalP50Ms   float64 `json:"total_p50_ms"`
+}
+
+// HTTPReport contains aggregated HTTP/HTTPS end-to-end latency statistics.
+type HTTPReport struct {
+	TotalSamples int              `json:"total_samples"`
+	Groups       []HTTPGroupStats `json:"groups"`
+}
+
+type httpGroupKey struct {
+	resolver string
+	domain   string
+}
+
+// AggregateHTTP computes median (p50) dns_ms, tcp_ms, tls_ms, ttfb_ms, and total_ms per (resolver, domain).
+func AggregateHTTP(samples []probe.HTTPSample) HTTPReport {
+	buckets := make(map[httpGroupKey][]probe.HTTPSample)
+	for _, s := range samples {
+		key := httpGroupKey{resolver: s.Resolver, domain: s.Domain}
+		buckets[key] = append(buckets[key], s)
+	}
+
+	groups := make([]HTTPGroupStats, 0, len(buckets))
+	for key, list := range buckets {
+		groups = append(groups, computeHTTPGroup(key.resolver, key.domain, list))
+	}
+
+	sort.Slice(groups, func(i, j int) bool {
+		if (groups[i].SuccessCount > 0) != (groups[j].SuccessCount > 0) {
+			return groups[i].SuccessCount > 0
+		}
+		if groups[i].TotalP50Ms != groups[j].TotalP50Ms {
+			return groups[i].TotalP50Ms < groups[j].TotalP50Ms
+		}
+		if groups[i].Resolver != groups[j].Resolver {
+			return groups[i].Resolver < groups[j].Resolver
+		}
+		return groups[i].Domain < groups[j].Domain
+	})
+
+	return HTTPReport{
+		TotalSamples: len(samples),
+		Groups:       groups,
+	}
+}
+
+func computeHTTPGroup(resolver, domain string, samples []probe.HTTPSample) HTTPGroupStats {
+	total := len(samples)
+	dnsVals := make([]float64, 0, total)
+	tcpVals := make([]float64, 0, total)
+	tlsVals := make([]float64, 0, total)
+	ttfbVals := make([]float64, 0, total)
+	totalVals := make([]float64, 0, total)
+	errCount := 0
+
+	for _, s := range samples {
+		if s.Error != "" {
+			errCount++
+			continue
+		}
+		dnsVals = append(dnsVals, s.DNSMs)
+		tcpVals = append(tcpVals, s.TCPMs)
+		tlsVals = append(tlsVals, s.TLSMs)
+		ttfbVals = append(ttfbVals, s.TTFBMs)
+		totalVals = append(totalVals, s.TotalMs)
+	}
+
+	sort.Float64s(dnsVals)
+	sort.Float64s(tcpVals)
+	sort.Float64s(tlsVals)
+	sort.Float64s(ttfbVals)
+	sort.Float64s(totalVals)
+
+	success := len(totalVals)
+	return HTTPGroupStats{
+		Resolver:     resolver,
+		Domain:       domain,
+		Count:        total,
+		SuccessCount: success,
+		ErrorCount:   errCount,
+		ErrorRate:    float64(errCount) / float64(total),
+		DNSP50Ms:     percentile(dnsVals, 50),
+		TCPP50Ms:     percentile(tcpVals, 50),
+		TLSP50Ms:     percentile(tlsVals, 50),
+		TTFBP50Ms:    percentile(ttfbVals, 50),
+		TotalP50Ms:   percentile(totalVals, 50),
+	}
+}

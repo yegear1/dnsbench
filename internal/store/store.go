@@ -39,6 +39,15 @@ type GeoDNSFilter struct {
 	Limit    int
 }
 
+// HTTPFilter filters queried end-to-end HTTP probe samples.
+type HTTPFilter struct {
+	Resolver string
+	Domain   string
+	Since    time.Time
+	Until    time.Time
+	Limit    int
+}
+
 const schemaSQL = `
 CREATE TABLE IF NOT EXISTS probe_samples (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -71,6 +80,25 @@ CREATE TABLE IF NOT EXISTS geodns_samples (
 );
 CREATE INDEX IF NOT EXISTS idx_geodns_samples_ts ON geodns_samples(timestamp);
 CREATE INDEX IF NOT EXISTS idx_geodns_samples_res_domain_ts ON geodns_samples(resolver, domain, timestamp);
+
+CREATE TABLE IF NOT EXISTS http_samples (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	timestamp INTEGER NOT NULL,
+	resolver TEXT NOT NULL,
+	protocol TEXT NOT NULL,
+	url TEXT NOT NULL,
+	domain TEXT NOT NULL,
+	resolved_ip TEXT NOT NULL,
+	status_code INTEGER NOT NULL,
+	dns_ms REAL NOT NULL,
+	tcp_ms REAL NOT NULL,
+	tls_ms REAL NOT NULL,
+	ttfb_ms REAL NOT NULL,
+	total_ms REAL NOT NULL,
+	error TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_http_samples_ts ON http_samples(timestamp);
+CREATE INDEX IF NOT EXISTS idx_http_samples_res_domain_ts ON http_samples(resolver, domain, timestamp);
 `
 
 // Open initializes a SQLite store at dbPath, enables WAL mode, and applies the schema.
@@ -189,7 +217,7 @@ func (s *Store) InsertBatch(ctx context.Context, samples []probe.ProbeSample) er
 	return nil
 }
 
-// PruneOlderThan removes probe and GeoDNS samples with timestamps strictly older than cutoff.
+// PruneOlderThan removes probe, GeoDNS, and HTTP samples with timestamps strictly older than cutoff.
 func (s *Store) PruneOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -203,7 +231,7 @@ func (s *Store) PruneOlderThan(ctx context.Context, cutoff time.Time) (int64, er
 
 	cutoffNano := cutoff.UTC().UnixNano()
 	var totalAffected int64
-	for _, table := range []string{"probe_samples", "geodns_samples"} {
+	for _, table := range []string{"probe_samples", "geodns_samples", "http_samples"} {
 		res, err := tx.ExecContext(
 			ctx,
 			fmt.Sprintf("DELETE FROM %s WHERE timestamp < ?", table),
@@ -420,6 +448,131 @@ func (s *Store) QueryGeoDNSSamples(ctx context.Context, filter GeoDNSFilter) ([]
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate geodns samples: %w", err)
+	}
+	return out, nil
+}
+
+// InsertHTTPBatch writes a slice of HTTPSample records in a single SQLite transaction.
+func (s *Store) InsertHTTPBatch(ctx context.Context, samples []probe.HTTPSample) error {
+	if len(samples) == 0 {
+		return nil
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin http tx: %w", err)
+	}
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO http_samples (
+			timestamp, resolver, protocol, url, domain, resolved_ip, status_code,
+			dns_ms, tcp_ms, tls_ms, ttfb_ms, total_ms, error
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`)
+	if err != nil {
+		return fmt.Errorf("prepare http insert: %w", err)
+	}
+	defer stmt.Close()
+
+	for _, sample := range samples {
+		if _, err := stmt.ExecContext(
+			ctx,
+			sample.Timestamp.UTC().UnixNano(),
+			sample.Resolver,
+			string(sample.Protocol),
+			sample.URL,
+			sample.Domain,
+			sample.ResolvedIP,
+			sample.StatusCode,
+			sample.DNSMs,
+			sample.TCPMs,
+			sample.TLSMs,
+			sample.TTFBMs,
+			sample.TotalMs,
+			sample.Error,
+		); err != nil {
+			return fmt.Errorf("insert http sample: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit http tx: %w", err)
+	}
+	tx = nil
+	return nil
+}
+
+// QueryHTTPSamples retrieves HTTP probe samples matching the provided filter ordered by timestamp ascending.
+func (s *Store) QueryHTTPSamples(ctx context.Context, filter HTTPFilter) ([]probe.HTTPSample, error) {
+	var clauses []string
+	var args []any
+
+	if filter.Resolver != "" {
+		clauses = append(clauses, "resolver = ?")
+		args = append(args, filter.Resolver)
+	}
+	if filter.Domain != "" {
+		clauses = append(clauses, "domain = ?")
+		args = append(args, filter.Domain)
+	}
+	if !filter.Since.IsZero() {
+		clauses = append(clauses, "timestamp >= ?")
+		args = append(args, filter.Since.UTC().UnixNano())
+	}
+	if !filter.Until.IsZero() {
+		clauses = append(clauses, "timestamp <= ?")
+		args = append(args, filter.Until.UTC().UnixNano())
+	}
+
+	query := "SELECT timestamp, resolver, protocol, url, domain, resolved_ip, status_code, dns_ms, tcp_ms, tls_ms, ttfb_ms, total_ms, error FROM http_samples"
+	if len(clauses) > 0 {
+		query += " WHERE " + strings.Join(clauses, " AND ")
+	}
+	query += " ORDER BY timestamp ASC"
+	if filter.Limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, filter.Limit)
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query http samples: %w", err)
+	}
+	defer rows.Close()
+
+	var out []probe.HTTPSample
+	for rows.Next() {
+		var tsNano int64
+		var protoStr string
+		var sample probe.HTTPSample
+		if err := rows.Scan(
+			&tsNano,
+			&sample.Resolver,
+			&protoStr,
+			&sample.URL,
+			&sample.Domain,
+			&sample.ResolvedIP,
+			&sample.StatusCode,
+			&sample.DNSMs,
+			&sample.TCPMs,
+			&sample.TLSMs,
+			&sample.TTFBMs,
+			&sample.TotalMs,
+			&sample.Error,
+		); err != nil {
+			return nil, fmt.Errorf("scan http sample: %w", err)
+		}
+		sample.Timestamp = time.Unix(0, tsNano).UTC()
+		sample.Protocol = config.Protocol(protoStr)
+		out = append(out, sample)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate http samples: %w", err)
 	}
 	return out, nil
 }

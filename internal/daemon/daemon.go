@@ -15,6 +15,7 @@ import (
 type Prober interface {
 	RunCycle(ctx context.Context, resolvers []config.Resolver, domains []config.TargetDomain) ([]probe.ProbeSample, error)
 	RunGeoDNSCycle(ctx context.Context, resolvers []config.Resolver, domains []config.TargetDomain, opts probe.GeoDNSOptions) ([]probe.GeoDNSSample, error)
+	RunHTTPCycle(ctx context.Context, resolvers []config.Resolver, urls []string) ([]probe.HTTPSample, error)
 	ResetTLSState()
 }
 
@@ -22,6 +23,7 @@ type Prober interface {
 type SampleStore interface {
 	InsertBatch(ctx context.Context, samples []probe.ProbeSample) error
 	InsertGeoDNSBatch(ctx context.Context, samples []probe.GeoDNSSample) error
+	InsertHTTPBatch(ctx context.Context, samples []probe.HTTPSample) error
 	PruneOlderThan(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
@@ -29,6 +31,7 @@ type SampleStore interface {
 type Options struct {
 	Config        config.Config
 	GeoDNSEvery   int
+	HTTPEvery     int
 	ColdTLSEvery  int
 	PruneInterval time.Duration
 	Once          bool
@@ -147,6 +150,25 @@ func (r *Runner) executeCycle(ctx context.Context, cycle *int, lastPrune *time.T
 		}
 		if geoErr != nil {
 			return fmt.Errorf("run geodns cycle: %w", geoErr)
+		}
+	}
+
+	if r.opts.HTTPEvery > 0 && (c-1)%r.opts.HTTPEvery == 0 {
+		httpSamples, httpErr := r.prober.RunHTTPCycle(
+			ctx,
+			r.opts.Config.Resolvers,
+			r.opts.Config.HTTPTargets,
+		)
+		if len(httpSamples) > 0 {
+			writeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			insertErr := r.store.InsertHTTPBatch(writeCtx, httpSamples)
+			cancel()
+			if insertErr != nil {
+				return fmt.Errorf("insert http batch: %w", insertErr)
+			}
+		}
+		if httpErr != nil {
+			return fmt.Errorf("run http cycle: %w", httpErr)
 		}
 	}
 

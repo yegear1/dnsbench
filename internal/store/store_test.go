@@ -187,3 +187,96 @@ func TestStoreGeoDNSBatchQueryAndPrune(t *testing.T) {
 		t.Fatalf("expected 2 remaining geodns samples, got %d", len(remaining))
 	}
 }
+
+func TestStoreHTTPBatchQueryAndPrune(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "http.db")
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer st.Close()
+
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+
+	samples := []probe.HTTPSample{
+		{
+			Timestamp:  now.Add(-48 * time.Hour),
+			Resolver:   "cloudflare",
+			Protocol:   config.ProtocolUDP,
+			URL:        "https://www.cloudflare.com/",
+			Domain:     "www.cloudflare.com",
+			ResolvedIP: "104.16.132.229",
+			StatusCode: 200,
+			DNSMs:      5.1,
+			TCPMs:      10.2,
+			TLSMs:      15.3,
+			TTFBMs:     30.4,
+			TotalMs:    36.0,
+		},
+		{
+			Timestamp:  now.Add(-2 * time.Hour),
+			Resolver:   "google",
+			Protocol:   config.ProtocolUDP,
+			URL:        "https://example.com/",
+			Domain:     "example.com",
+			ResolvedIP: "93.184.216.34",
+			StatusCode: 200,
+			DNSMs:      8.0,
+			TCPMs:      12.0,
+			TLSMs:      18.0,
+			TTFBMs:     35.0,
+			TotalMs:    44.0,
+		},
+		{
+			Timestamp:  now,
+			Resolver:   "cloudflare",
+			Protocol:   config.ProtocolUDP,
+			URL:        "https://www.cloudflare.com/",
+			Domain:     "www.cloudflare.com",
+			ResolvedIP: "104.16.132.229",
+			StatusCode: 200,
+			DNSMs:      4.5,
+			TCPMs:      9.5,
+			TLSMs:      14.0,
+			TTFBMs:     28.0,
+			TotalMs:    33.0,
+		},
+	}
+
+	if err := st.InsertHTTPBatch(ctx, samples); err != nil {
+		t.Fatalf("InsertHTTPBatch failed: %v", err)
+	}
+
+	cfSamples, err := st.QueryHTTPSamples(ctx, HTTPFilter{Resolver: "cloudflare", Domain: "www.cloudflare.com"})
+	if err != nil {
+		t.Fatalf("QueryHTTPSamples failed: %v", err)
+	}
+	if len(cfSamples) != 2 {
+		t.Fatalf("expected 2 cloudflare http samples, got %d", len(cfSamples))
+	}
+
+	limited, err := st.QueryHTTPSamples(ctx, HTTPFilter{Limit: 1})
+	if err != nil {
+		t.Fatalf("QueryHTTPSamples limit failed: %v", err)
+	}
+	if len(limited) != 1 {
+		t.Fatalf("expected 1 limited http sample, got %d", len(limited))
+	}
+
+	deleted, err := st.PruneOlderThan(ctx, now.Add(-24*time.Hour))
+	if err != nil {
+		t.Fatalf("PruneOlderThan failed: %v", err)
+	}
+	if deleted != 1 {
+		t.Fatalf("expected 1 pruned http row, got %d", deleted)
+	}
+
+	remaining, err := st.QueryHTTPSamples(ctx, HTTPFilter{})
+	if err != nil {
+		t.Fatalf("QueryHTTPSamples remaining failed: %v", err)
+	}
+	if len(remaining) != 2 {
+		t.Fatalf("expected 2 remaining http samples, got %d", len(remaining))
+	}
+}

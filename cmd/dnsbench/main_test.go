@@ -70,6 +70,40 @@ func seedTestDB(t *testing.T) string {
 	if err := st.InsertBatch(context.Background(), samples); err != nil {
 		t.Fatalf("insert batch: %v", err)
 	}
+
+	httpSamples := []probe.HTTPSample{
+		{
+			Timestamp:  now.Add(-45 * time.Minute),
+			Resolver:   "cloudflare",
+			Protocol:   config.ProtocolUDP,
+			URL:        "https://www.cloudflare.com/",
+			Domain:     "www.cloudflare.com",
+			ResolvedIP: "104.16.132.229",
+			StatusCode: 200,
+			DNSMs:      4.0,
+			TCPMs:      8.0,
+			TLSMs:      12.0,
+			TTFBMs:     22.0,
+			TotalMs:    26.0,
+		},
+		{
+			Timestamp:  now.Add(-15 * time.Minute),
+			Resolver:   "cloudflare",
+			Protocol:   config.ProtocolUDP,
+			URL:        "https://www.cloudflare.com/",
+			Domain:     "www.cloudflare.com",
+			ResolvedIP: "104.16.132.229",
+			StatusCode: 200,
+			DNSMs:      6.0,
+			TCPMs:      10.0,
+			TLSMs:      14.0,
+			TTFBMs:     26.0,
+			TotalMs:    32.0,
+		},
+	}
+	if err := st.InsertHTTPBatch(context.Background(), httpSamples); err != nil {
+		t.Fatalf("insert http batch: %v", err)
+	}
 	return dbPath
 }
 
@@ -170,7 +204,39 @@ func TestRunAndServeFlagValidation(t *testing.T) {
 	if code := runWithIO([]string{"run", "--geodns-every", "-1"}, &stdout, &stderr); code != 2 {
 		t.Fatalf("expected exit 2 for negative geodns-every, got %d", code)
 	}
+	if code := runWithIO([]string{"run", "--http-every", "-1"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("expected exit 2 for negative http-every, got %d", code)
+	}
 	if code := runWithIO([]string{"serve", "--since", "-5m"}, &stdout, &stderr); code != 2 {
 		t.Fatalf("expected exit 2 for negative serve --since, got %d", code)
+	}
+}
+
+func TestReportHTTPTableAndJSON(t *testing.T) {
+	dbPath := seedTestDB(t)
+
+	var stdout, stderr bytes.Buffer
+	code := runWithIO([]string{"report", "--db", dbPath, "--http", "--format", "table"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("expected exit 0 for http table report, got %d (stderr: %s)", code, stderr.String())
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "DNS_P50(ms)") || !strings.Contains(out, "www.cloudflare.com") {
+		t.Fatalf("unexpected http table output:\n%s", out)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = runWithIO([]string{"report", "--db", dbPath, "--http", "--format", "json"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("expected exit 0 for http json report, got %d (stderr: %s)", code, stderr.String())
+	}
+
+	var rep stats.HTTPReport
+	if err := json.Unmarshal(stdout.Bytes(), &rep); err != nil {
+		t.Fatalf("unmarshal http json report: %v\noutput:\n%s", err, stdout.String())
+	}
+	if rep.TotalSamples != 2 || len(rep.Groups) != 1 || rep.Groups[0].DNSP50Ms != 5.0 || rep.Groups[0].TotalP50Ms != 29.0 {
+		t.Fatalf("unexpected http json report: %+v", rep)
 	}
 }
