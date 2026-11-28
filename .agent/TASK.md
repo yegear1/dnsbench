@@ -7,13 +7,13 @@
 
 ## Active Task
 
-### [01.2] Statistical Aggregator & CLI Report
+### [02.1] GeoDNS / CDN Route Quality Probe
 
-Implement percentile (`p50`, `p95`, `p99`), jitter, error rate, peak vs. off-peak breakdown, composite scoring, and CLI report output.
+Measure TCP/TLS RTT to resolved CDN IPs for gaming and patch endpoints.
 
-- [ ] Implement `internal/stats` aggregator (`p50`, `p95`, `p99`, jitter, error rate, peak vs. off-peak, composite score).
-- [ ] Wire `dnsbench report` CLI subcommand in `cmd/dnsbench` reading from SQLite `WAL` store.
-- [ ] Add unit and integration tests for statistical calculations and CLI report formatting (`go test ./...` passes).
+- [ ] Implement GeoDNS / CDN endpoint probe logic in `internal/probe` (TCP/TLS connect RTT to resolved A/AAAA records).
+- [ ] Persist GeoDNS RTT measurements in SQLite `WAL` store (`internal/store`).
+- [ ] Add unit and integration tests for GeoDNS route quality probing (`go test ./...` passes).
 
 ---
 
@@ -24,12 +24,12 @@ Implement percentile (`p50`, `p95`, `p99`), jitter, error rate, peak vs. off-pea
 | [00.0] | Initial scaffolding (ADD greenfield) | `initial` | 2026-11-28 |
 | [00.1] | Project Bootstrap & Stack Setup | `0279acc` | 2026-11-28 |
 | [01.1] | Core Probe Engine & SQLite Store | `8399b73` | 2026-11-28 |
+| [01.2] | Statistical Aggregator & CLI Report | `21f9abf` | 2026-11-28 |
 
 ---
 
 ## Backlog (Upcoming, in priority order)
 
-- [ ] **[02.1]** GeoDNS / CDN Route Quality Probe (measure TCP/TLS RTT to resolved CDN IPs for gaming & patch endpoints) — `[probe]`
 - [ ] **[02.2]** Continuous Daemon & Export (`dnsbench run`, `dnsbench export` CSV/JSON, optional `dnsbench serve` local web dashboard) — `[cli]`
 
 ---
