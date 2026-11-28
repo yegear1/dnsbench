@@ -7,13 +7,13 @@
 
 ## Active Task
 
-### [02.1] GeoDNS / CDN Route Quality Probe
+### [02.2] Continuous Daemon & Export
 
-Measure TCP/TLS RTT to resolved CDN IPs for gaming and patch endpoints.
+Implement `dnsbench run`, `dnsbench export` (CSV/JSON), and optional `dnsbench serve` local web dashboard.
 
-- [ ] Implement GeoDNS / CDN endpoint probe logic in `internal/probe` (TCP/TLS connect RTT to resolved A/AAAA records).
-- [ ] Persist GeoDNS RTT measurements in SQLite `WAL` store (`internal/store`).
-- [ ] Add unit and integration tests for GeoDNS route quality probing (`go test ./...` passes).
+- [ ] Implement `dnsbench run` continuous probe daemon with staggered cycles, GeoDNS probing, and retention pruning.
+- [ ] Implement `dnsbench export` supporting CSV and JSON output formats with time/resolver/protocol filters.
+- [ ] Implement optional `dnsbench serve` local HTTP dashboard/API and add unit/integration tests (`go test ./...` passes).
 
 ---
 
@@ -25,12 +25,13 @@ Measure TCP/TLS RTT to resolved CDN IPs for gaming and patch endpoints.
 | [00.1] | Project Bootstrap & Stack Setup | `0279acc` | 2026-11-28 |
 | [01.1] | Core Probe Engine & SQLite Store | `8399b73` | 2026-11-28 |
 | [01.2] | Statistical Aggregator & CLI Report | `21f9abf` | 2026-11-28 |
+| [02.1] | GeoDNS / CDN Route Quality Probe | `27ff8f4` | 2026-11-28 |
 
 ---
 
 ## Backlog (Upcoming, in priority order)
 
-- [ ] **[02.2]** Continuous Daemon & Export (`dnsbench run`, `dnsbench export` CSV/JSON, optional `dnsbench serve` local web dashboard) — `[cli]`
+*(No remaining backlog items in current milestone.)*
 
 ---
 
