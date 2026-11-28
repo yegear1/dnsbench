@@ -63,9 +63,9 @@ type Config struct {
 func DefaultConfig() (Config, error) {
 	cfg := Config{
 		DBPath:         "./data/dnsbench.db",
-		Interval:       30 * time.Second,
+		Interval:       2 * time.Minute,
 		Timeout:        2 * time.Second,
-		RetentionDays:  30,
+		RetentionDays:  14,
 		HTTPAddr:       "127.0.0.1:8080",
 		StaggerSpacing: 200 * time.Millisecond,
 		Resolvers:      DefaultResolvers(),

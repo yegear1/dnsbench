@@ -5,6 +5,19 @@ import (
 	"time"
 )
 
+func TestDefaultConfigDefaults(t *testing.T) {
+	cfg, err := DefaultConfig()
+	if err != nil {
+		t.Fatalf("DefaultConfig returned unexpected error: %v", err)
+	}
+	if cfg.Interval != 2*time.Minute {
+		t.Fatalf("expected default Interval 2m, got %v", cfg.Interval)
+	}
+	if cfg.RetentionDays != 14 {
+		t.Fatalf("expected default RetentionDays 14, got %d", cfg.RetentionDays)
+	}
+}
+
 func TestDefaultConfigAndEnvOverrides(t *testing.T) {
 	t.Setenv("DNSBENCH_DB_PATH", "/tmp/test-dnsbench.db")
 	t.Setenv("DNSBENCH_INTERVAL", "45s")

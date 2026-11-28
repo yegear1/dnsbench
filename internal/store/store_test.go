@@ -26,6 +26,13 @@ func TestStoreWALBatchQueryAndPrune(t *testing.T) {
 	if mode != "wal" {
 		t.Fatalf("expected WAL journal_mode, got %q", mode)
 	}
+	autoVacuum, err := st.AutoVacuumMode(ctx)
+	if err != nil {
+		t.Fatalf("AutoVacuumMode failed: %v", err)
+	}
+	if autoVacuum != 2 {
+		t.Fatalf("expected INCREMENTAL auto_vacuum (2), got %d", autoVacuum)
+	}
 
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	samples := []probe.ProbeSample{

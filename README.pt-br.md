@@ -47,9 +47,9 @@ go build -o bin/dnsbench ./cmd/dnsbench
 | Variável | Descrição | Padrão | Obrigatório |
 | :--- | :--- | :--- | :--- |
 | `DNSBENCH_DB_PATH` | Caminho do arquivo SQLite (modo `WAL`) | `./data/dnsbench.db` | Não |
-| `DNSBENCH_INTERVAL` | Intervalo entre ciclos de sondagem (duração Go) | `30s` | Não |
+| `DNSBENCH_INTERVAL` | Intervalo entre ciclos de sondagem (duração Go) | `2m` | Não |
 | `DNSBENCH_TIMEOUT` | Timeout por consulta DNS (duração Go) | `2s` | Não |
-| `DNSBENCH_RETENTION_DAYS` | Dias de retenção das amostras brutas no SQLite | `30` | Não |
+| `DNSBENCH_RETENTION_DAYS` | Dias de retenção das amostras brutas no SQLite | `14` | Não |
 | `DNSBENCH_HTTP_ADDR` | Endereço HTTP local para `dnsbench serve` | `127.0.0.1:8080` | Não |
 
 ## Uso
@@ -59,7 +59,7 @@ go build -o bin/dnsbench ./cmd/dnsbench
 ./bin/dnsbench --version
 
 # Executa o daemon contínuo de sondagem DNS e GeoDNS (ou --once para um ciclo)
-./bin/dnsbench run --db ./data/dnsbench.db --interval 30s
+./bin/dnsbench run --db ./data/dnsbench.db --interval 2m
 ./bin/dnsbench run --db ./data/dnsbench.db --once --isp-resolver 192.168.1.1
 
 # Agrega amostras do SQLite (formato table ou json)

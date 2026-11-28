@@ -125,7 +125,10 @@ func Open(dbPath string) (*Store, error) {
 		db.SetMaxOpenConns(4)
 	}
 
+	// INVARIANT: auto_vacuum=INCREMENTAL must be set before schema creation on new databases so
+	// subsequent PRAGMA incremental_vacuum calls can reclaim freed pages to the filesystem.
 	pragmas := []string{
+		"PRAGMA auto_vacuum=INCREMENTAL;",
 		"PRAGMA journal_mode=WAL;",
 		"PRAGMA busy_timeout=5000;",
 		"PRAGMA synchronous=NORMAL;",
@@ -159,6 +162,15 @@ func (s *Store) JournalMode(ctx context.Context) (string, error) {
 	var mode string
 	if err := s.db.QueryRowContext(ctx, "PRAGMA journal_mode;").Scan(&mode); err != nil {
 		return "", fmt.Errorf("query journal_mode: %w", err)
+	}
+	return mode, nil
+}
+
+// AutoVacuumMode returns the active SQLite auto_vacuum pragma value (2 = INCREMENTAL).
+func (s *Store) AutoVacuumMode(ctx context.Context) (int, error) {
+	var mode int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA auto_vacuum;").Scan(&mode); err != nil {
+		return 0, fmt.Errorf("query auto_vacuum: %w", err)
 	}
 	return mode, nil
 }
@@ -251,6 +263,11 @@ func (s *Store) PruneOlderThan(ctx context.Context, cutoff time.Time) (int64, er
 		return 0, fmt.Errorf("commit prune tx: %w", err)
 	}
 	tx = nil
+	if totalAffected > 0 {
+		if _, err := s.db.ExecContext(ctx, "PRAGMA incremental_vacuum;"); err != nil {
+			return totalAffected, fmt.Errorf("incremental vacuum: %w", err)
+		}
+	}
 	return totalAffected, nil
 }
 

@@ -47,9 +47,9 @@ go build -o bin/dnsbench ./cmd/dnsbench
 | Variable | Description | Default | Required |
 | :--- | :--- | :--- | :--- |
 | `DNSBENCH_DB_PATH` | Path to the SQLite database file (`WAL` mode) | `./data/dnsbench.db` | No |
-| `DNSBENCH_INTERVAL` | Interval between probe cycles (Go duration) | `30s` | No |
+| `DNSBENCH_INTERVAL` | Interval between probe cycles (Go duration) | `2m` | No |
 | `DNSBENCH_TIMEOUT` | Per-query timeout (Go duration) | `2s` | No |
-| `DNSBENCH_RETENTION_DAYS` | Days to retain raw probe samples in SQLite | `30` | No |
+| `DNSBENCH_RETENTION_DAYS` | Days to retain raw probe samples in SQLite | `14` | No |
 | `DNSBENCH_HTTP_ADDR` | Local HTTP bind address for `dnsbench serve` | `127.0.0.1:8080` | No |
 
 ## Usage
@@ -59,7 +59,7 @@ go build -o bin/dnsbench ./cmd/dnsbench
 ./bin/dnsbench --version
 
 # Run continuous DNS & GeoDNS probe daemon (or --once for a single cycle)
-./bin/dnsbench run --db ./data/dnsbench.db --interval 30s
+./bin/dnsbench run --db ./data/dnsbench.db --interval 2m
 ./bin/dnsbench run --db ./data/dnsbench.db --once --isp-resolver 192.168.1.1
 
 # Aggregate probe samples from SQLite (table or json)
