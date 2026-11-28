@@ -7,15 +7,13 @@
 
 ## Active Task
 
-### [01.1] Core Probe Engine & SQLite Store
+### [01.2] Statistical Aggregator & CLI Report
 
-Implement direct DNS probing (UDP/53, TCP/53, DoT/853, DoH/443) bypassing OS cache, staggered randomized scheduling, and SQLite (`WAL`) persistence.
+Implement percentile (`p50`, `p95`, `p99`), jitter, error rate, peak vs. off-peak breakdown, composite scoring, and CLI report output.
 
-- [ ] Add approved dependencies (`github.com/miekg/dns`, `modernc.org/sqlite`) to `go.mod`.
-- [ ] Implement `internal/config` with default resolvers (Cloudflare, Google, Quad9, NextDNS, AdGuard, ISP/custom) and domain profiles (cached, uncached, gaming/CDN).
-- [ ] Implement `internal/probe` with staggered execution (~200 ms spacing), randomized cycle order, and cold vs. warm TLS tracking for DoT/DoH.
-- [ ] Implement `internal/store` with SQLite `WAL` schema, batch writes, and retention pruning.
-- [ ] Add unit and local mock-DNS integration tests (`go test ./...` passes).
+- [ ] Implement `internal/stats` aggregator (`p50`, `p95`, `p99`, jitter, error rate, peak vs. off-peak, composite score).
+- [ ] Wire `dnsbench report` CLI subcommand in `cmd/dnsbench` reading from SQLite `WAL` store.
+- [ ] Add unit and integration tests for statistical calculations and CLI report formatting (`go test ./...` passes).
 
 ---
 
@@ -24,13 +22,13 @@ Implement direct DNS probing (UDP/53, TCP/53, DoT/853, DoH/443) bypassing OS cac
 | Task | Title | Commit(s) | Date |
 |---|---|---|---|
 | [00.0] | Initial scaffolding (ADD greenfield) | `initial` | 2026-11-28 |
-| [00.1] | Project Bootstrap & Stack Setup | `pending` | 2026-11-28 |
+| [00.1] | Project Bootstrap & Stack Setup | `0279acc` | 2026-11-28 |
+| [01.1] | Core Probe Engine & SQLite Store | `8399b73` | 2026-11-28 |
 
 ---
 
 ## Backlog (Upcoming, in priority order)
 
-- [ ] **[01.2]** Statistical Aggregator & CLI Report (`p50`, `p95`, `p99`, jitter, error rate, peak vs. off-peak breakdown, composite score) — `[core]`
 - [ ] **[02.1]** GeoDNS / CDN Route Quality Probe (measure TCP/TLS RTT to resolved CDN IPs for gaming & patch endpoints) — `[probe]`
 - [ ] **[02.2]** Continuous Daemon & Export (`dnsbench run`, `dnsbench export` CSV/JSON, optional `dnsbench serve` local web dashboard) — `[cli]`
 
