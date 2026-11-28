@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-28
+
+### Added
+
+- **Daemon Progress & Duration Logging:** Added structured start/finish progress logs with sample counts and elapsed durations for each run, cycle, and probe phase (`dns`, `geodns`, `http`) in `internal/daemon`.
+
 ## [0.1.2] - 2026-11-28
 
 ### Added
