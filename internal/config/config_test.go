@@ -95,9 +95,9 @@ func TestParseCustomResolver(t *testing.T) {
 func TestDefaultResolversIncludeExpectedProviders(t *testing.T) {
 	resolvers := DefaultResolvers()
 	expected := map[string]struct {
-		addr     string
-		hasDoT   bool
-		hasDoH   bool
+		addr   string
+		hasDoT bool
+		hasDoH bool
 	}{
 		"cloudflare": {addr: "1.1.1.1:53", hasDoT: true, hasDoH: true},
 		"google":     {addr: "8.8.8.8:53", hasDoT: true, hasDoH: true},
