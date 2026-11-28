@@ -1,44 +1,81 @@
 # dnsbench
 
+CLI de benchmark e telemetria contínua de DNS em Go para medir latência, estabilidade e roteamento GeoDNS ao longo de horas ou dias.
+
 **[English](README.md)** | **[Português (Brasil)](README.pt-br.md)**
 
-[![CI](https://img.shields.io/badge/CI-pending-lightgrey.svg)]()
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8.svg)](https://go.dev/)
+[![Storage](https://img.shields.io/badge/Storage-SQLite%20WAL-003B57.svg)](https://www.sqlite.org/wal.html)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ---
 
 ## Visão Geral
 
-Implementação principal e domínio do projeto `dnsbench`. Preencha esta seção durante a Task `[00.1]` seguindo a skill `readme-standard`.
+O `dnsbench` executa sondagens contínuas e leves diretamente contra os IPs dos resolvedores DNS (ignorando o cache do sistema operacional e do roteador) e persiste a série temporal em SQLite (modo `WAL`) para comparar o desempenho entre horários de pico e madrugada.
+
+- **Consumo alvo:** `< 35 MB` de RAM RSS e `< 0,5%` de CPU em coleta 24/7.
+- **Sondagem direta:** UDP/53, TCP/53, DoT (TLS/853) e DoH (HTTPS/443), separando *handshake* TLS frio de conexões reutilizadas.
+- **Mitigação de viés:** ordem aleatória dos resolvedores por ciclo com disparo escalonado (`~200 ms` de intervalo) para evitar congestionamento na tabela NAT local.
+- **Métricas coletadas:** `p50`, `p95`, `p99`, *jitter*, taxa de erro (`TIMEOUT`, `SERVFAIL`, `REFUSED`), consultas *cached* vs. *uncached* e RTT GeoDNS até os IPs de CDN retornados.
 
 ## Arquitetura
 
 ```mermaid
 flowchart LR
-    Client["Origem / Cliente"] -->|"Requisição"| App["dnsbench"]
-    App -->|"Persistência"| Storage["Armazenamento"]
+    Config["Configuração (.env / YAML)"] -->|"Agenda"| Probe["Motor de Sondagem (UDP / DoT / DoH)"]
+    Probe -->|"Consulta Direta"| Resolvers["Resolvedores DNS"]
+    Probe -->|"Escrita em Lote"| Store["SQLite (Modo WAL)"]
+    Store -->|"Leitura Concorrente"| Report["Relatório CLI e Exportação"]
 ```
 
 ## Início Rápido
 
+Pré-requisitos: Go `1.27+`.
+
 ```bash
+git clone https://github.com/ye-sandbox/dnsbench.git
+cd dnsbench
 cp .env.example .env
+go test ./...
+go build -o bin/dnsbench ./cmd/dnsbench
+./bin/dnsbench --version
 ```
 
 ## Configuração
 
 | Variável | Descrição | Padrão | Obrigatório |
 | :--- | :--- | :--- | :--- |
-| `NODE_ENV` | Modo do ambiente de execução | `development` | Não |
+| `DNSBENCH_DB_PATH` | Caminho do arquivo SQLite (modo `WAL`) | `./data/dnsbench.db` | Não |
+| `DNSBENCH_INTERVAL` | Intervalo entre ciclos de sondagem (duração Go) | `30s` | Não |
+| `DNSBENCH_TIMEOUT` | Timeout por consulta DNS (duração Go) | `2s` | Não |
+| `DNSBENCH_RETENTION_DAYS` | Dias de retenção das amostras brutas no SQLite | `30` | Não |
+| `DNSBENCH_HTTP_ADDR` | Endereço HTTP local para `dnsbench serve` | `127.0.0.1:8080` | Não |
 
 ## Uso
 
-Documente os principais comandos de CLI, endpoints HTTP ou chamadas de SDK durante a Task `[00.1]`.
+```bash
+# Exibe versão e uso básico da CLI (bootstrap Fase 00.1)
+./bin/dnsbench --version
+```
 
 ## Desenvolvimento
 
+```text
+├── cmd/dnsbench/    # Ponto de entrada da CLI e testes smoke
+├── docs/adr/        # Registros de Decisão Arquitetural (decisions.md)
+├── .agent/          # Roadmap de tarefas (TASK.md) e contratos ativos (NOTES.md)
+├── .env.example     # Modelo de variáveis de ambiente
+└── AGENTS.md        # Regras de engenharia e comandos de validação
+```
+
+Comandos de validação:
+
 ```bash
-# Preencha os comandos exatos de teste, lint e typecheck durante a Task [00.1]
+go mod download
+go test ./...
+go vet ./... && test -z "$(gofmt -l .)"
+go build -o bin/dnsbench ./cmd/dnsbench
 ```
 
 ## Licença

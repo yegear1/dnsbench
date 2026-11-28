@@ -1,8 +1,8 @@
-# Agent Guidelines and Rules — Greenfield Scratch Starter
+# Agent Guidelines and Rules — dnsbench
 
-You are the lead software engineer developing this project: **[PROJECT_NAME]**.
+You are the lead software engineer developing this project: **dnsbench**.
 
-> **Greenfield** baseline (scratch project): explicit contracts, formal ADRs, strict typing. Replace `[BRACKETS]`, delete inapplicable sections, and remove the setup checklist at the bottom once configured.
+> **Greenfield** baseline: explicit contracts, formal ADRs, strict typing.
 
 ## 1. Scope & Blast Radius
 
@@ -144,33 +144,31 @@ Triggered exclusively by human instruction to tag a release:
 ## 8. Stack, Skills & Validation Contracts
 
 ### Stack
-- **OS / shell:** `[Bash / PowerShell / Zsh]` — use this syntax in terminal commands.
-- **Architecture:** `[modular monolith / microservices / event-driven]`.
-- **Modules:** specify language, official package manager, frameworks, and linter per module.
-- **Persistence / queues:** `[PostgreSQL / Redis / …]`.
+- **OS / shell:** Linux / Bash — use this syntax in terminal commands.
+- **Architecture:** Modular CLI & background daemon monolith (`cmd/dnsbench` + `internal/*`).
+- **Modules:**
+  - `dnsbench` — Go 1.27.1 (`go mod`), `go vet`, `gofmt`. Planned core libraries (subject to explicit approval when added): `github.com/miekg/dns` (UDP/TCP/DoT), `modernc.org/sqlite` (pure-Go SQLite).
+- **Persistence / queues:** SQLite in `WAL` mode (`DNSBENCH_DB_PATH`).
 
 ### Docker
 Allowed: `up -d`, `logs`, `build <svc>`, `restart`, `exec`, `down` (without `-v`). Prohibit `down -v`, `system prune`, `builder prune`, or `volume rm`.
 
 ### MCP (Model Context Protocol)
-List project MCP servers or state `none`. Direct mutation in staging/production via MCP is prohibited without explicit user consent. NEVER log auth tokens.
+none. Direct mutation in staging/production via MCP is prohibited without explicit user consent. NEVER log auth tokens.
 
 ### Skills
 Read `.agent/skills/<name>/SKILL.md` when a task matches the skill domain.
 
 | Skill | Trigger |
 | :--- | :--- |
-| `[skill-name]` | [Workflow trigger and scope (e.g., domain mutations, external sync)] |
+| `readme-standard` | Updating `README.md` / `README.pt-br.md` on CLI, config, or release changes |
 
 ### Validation Commands
-Per service:
-- Sync dependencies: `[npm install | poetry install | cargo fetch | go mod download]`
-- Run tests: `[npm test | pytest | cargo test | go test ./...]` (Exit code MUST be 0)
-- Lint / format: `[npm run lint | ruff check | cargo clippy | golangci-lint run]` (Exit code MUST be 0)
-- Typecheck: `[npm run typecheck | mypy | tsc --noEmit]` (Exit code MUST be 0)
-- Build: `[npm run build | cargo build | go build]` (Exit code MUST be 0)
-
-During **Phase 00.1 (Bootstrap & Setup)**, configure the official, reproducible test harness and validation commands (e.g., `npm test` via `"test": "node --test"` or `"test": "vitest run"` in `package.json`, `pytest`, `cargo test`, or `go test ./...`). Adding new dependencies REQUIRES user approval.
+- Sync dependencies: `go mod download`
+- Run tests: `go test ./...` (Exit code MUST be 0)
+- Lint / format: `go vet ./... && test -z "$(gofmt -l .)"` (Exit code MUST be 0)
+- Typecheck: `go build ./...` (Exit code MUST be 0)
+- Build: `go build -o bin/dnsbench ./cmd/dnsbench` (Exit code MUST be 0)
 
 ## 9. Git & Commit Standards
 

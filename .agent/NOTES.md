@@ -22,8 +22,8 @@ Full schemas live in code (`[src/models/]` or `[core/schemas/]`). This table map
 
 | Channel / Route / Queue | Producer | Consumer | Payload Schema / Protocol | Notes |
 |---|---|---|---|---|
-| `[e.g.: GET /api/v1/items]` | `[Service API]` | `[Web Frontend]` | `[ItemSummaryResponse]` | `[Active pagination schema]` |
-| `[e.g.: queue:events:raw]` | `[Ingestion Worker]` | `[Event Parser]` | `[RawEventPayload]` | `[Redis stream / Kafka topic]` |
+| `probe -> store` | `internal/probe` | `internal/store` | `ProbeSample` (timestamp, resolver, protocol, domain_profile, rtt_ms, rcode, cold_tls, error) | Written in batch per cycle to SQLite (`WAL` mode) |
+| `store -> stats/cli` | `internal/store` | `internal/stats` / `cmd/dnsbench` | Aggregated percentiles (`p50`, `p95`, `p99`), jitter, error rate, GeoDNS RTT | Read-only queries concurrent with collector |
 
 Contract changes require updating schemas on both sides within the same task.
 
