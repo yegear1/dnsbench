@@ -55,8 +55,12 @@ go build -o bin/dnsbench ./cmd/dnsbench
 ## Uso
 
 ```bash
-# Exibe versão e uso básico da CLI (bootstrap Fase 00.1)
+# Exibe versão e uso básico da CLI
 ./bin/dnsbench --version
+
+# Agrega amostras do SQLite (formato table ou json)
+./bin/dnsbench report --db ./data/dnsbench.db --since 24h --format table
+./bin/dnsbench report --db ./data/dnsbench.db --resolver cloudflare --format json
 ```
 
 ## Desenvolvimento
