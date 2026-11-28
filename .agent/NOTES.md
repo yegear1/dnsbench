@@ -23,6 +23,7 @@ Full schemas live in code (`[src/models/]` or `[core/schemas/]`). This table map
 | Channel / Route / Queue | Producer | Consumer | Payload Schema / Protocol | Notes |
 |---|---|---|---|---|
 | `probe -> store` | `internal/probe` | `internal/store` | `ProbeSample` (timestamp, resolver, protocol, domain_profile, rtt_ms, rcode, cold_tls, error) | Written in batch per cycle to SQLite (`WAL` mode) |
+| `probe -> store (geodns)` | `internal/probe` | `internal/store` | `GeoDNSSample` (timestamp, resolver, protocol, domain, resolved_ip, ip_family, port, tcp_rtt_ms, tls_rtt_ms, total_rtt_ms, error) | Written in batch per GeoDNS cycle to `geodns_samples` (`WAL` mode) |
 | `store -> stats/cli` | `internal/store` | `internal/stats` / `cmd/dnsbench` | Aggregated percentiles (`p50`, `p95`, `p99`), jitter, error rate, GeoDNS RTT | Read-only queries concurrent with collector |
 
 Contract changes require updating schemas on both sides within the same task.

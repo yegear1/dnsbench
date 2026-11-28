@@ -29,6 +29,16 @@ type SampleFilter struct {
 	Limit         int
 }
 
+// GeoDNSFilter filters queried GeoDNS/CDN route quality samples.
+type GeoDNSFilter struct {
+	Resolver string
+	Protocol config.Protocol
+	Domain   string
+	Since    time.Time
+	Until    time.Time
+	Limit    int
+}
+
 const schemaSQL = `
 CREATE TABLE IF NOT EXISTS probe_samples (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -44,6 +54,23 @@ CREATE TABLE IF NOT EXISTS probe_samples (
 );
 CREATE INDEX IF NOT EXISTS idx_probe_samples_ts ON probe_samples(timestamp);
 CREATE INDEX IF NOT EXISTS idx_probe_samples_res_proto_ts ON probe_samples(resolver, protocol, timestamp);
+
+CREATE TABLE IF NOT EXISTS geodns_samples (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	timestamp INTEGER NOT NULL,
+	resolver TEXT NOT NULL,
+	protocol TEXT NOT NULL,
+	domain TEXT NOT NULL,
+	resolved_ip TEXT NOT NULL,
+	ip_family TEXT NOT NULL,
+	port INTEGER NOT NULL,
+	tcp_rtt_ms REAL NOT NULL,
+	tls_rtt_ms REAL NOT NULL,
+	total_rtt_ms REAL NOT NULL,
+	error TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_geodns_samples_ts ON geodns_samples(timestamp);
+CREATE INDEX IF NOT EXISTS idx_geodns_samples_res_domain_ts ON geodns_samples(resolver, domain, timestamp);
 `
 
 // Open initializes a SQLite store at dbPath, enables WAL mode, and applies the schema.
@@ -162,21 +189,41 @@ func (s *Store) InsertBatch(ctx context.Context, samples []probe.ProbeSample) er
 	return nil
 }
 
-// PruneOlderThan removes probe samples with timestamps strictly older than cutoff.
+// PruneOlderThan removes probe and GeoDNS samples with timestamps strictly older than cutoff.
 func (s *Store) PruneOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
-	res, err := s.db.ExecContext(
-		ctx,
-		"DELETE FROM probe_samples WHERE timestamp < ?",
-		cutoff.UTC().UnixNano(),
-	)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, fmt.Errorf("prune samples: %w", err)
+		return 0, fmt.Errorf("begin prune tx: %w", err)
 	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("rows affected: %w", err)
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	cutoffNano := cutoff.UTC().UnixNano()
+	var totalAffected int64
+	for _, table := range []string{"probe_samples", "geodns_samples"} {
+		res, err := tx.ExecContext(
+			ctx,
+			fmt.Sprintf("DELETE FROM %s WHERE timestamp < ?", table),
+			cutoffNano,
+		)
+		if err != nil {
+			return 0, fmt.Errorf("prune %s: %w", table, err)
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("rows affected (%s): %w", table, err)
+		}
+		totalAffected += affected
 	}
-	return affected, nil
+
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit prune tx: %w", err)
+	}
+	tx = nil
+	return totalAffected, nil
 }
 
 // QuerySamples retrieves probe samples matching the provided filter ordered by timestamp ascending.
@@ -248,6 +295,131 @@ func (s *Store) QuerySamples(ctx context.Context, filter SampleFilter) ([]probe.
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate samples: %w", err)
+	}
+	return out, nil
+}
+
+// InsertGeoDNSBatch writes a slice of GeoDNSSample records in a single SQLite transaction.
+func (s *Store) InsertGeoDNSBatch(ctx context.Context, samples []probe.GeoDNSSample) error {
+	if len(samples) == 0 {
+		return nil
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin geodns tx: %w", err)
+	}
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO geodns_samples (
+			timestamp, resolver, protocol, domain, resolved_ip, ip_family, port,
+			tcp_rtt_ms, tls_rtt_ms, total_rtt_ms, error
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`)
+	if err != nil {
+		return fmt.Errorf("prepare geodns insert: %w", err)
+	}
+	defer stmt.Close()
+
+	for _, sample := range samples {
+		if _, err := stmt.ExecContext(
+			ctx,
+			sample.Timestamp.UTC().UnixNano(),
+			sample.Resolver,
+			string(sample.Protocol),
+			sample.Domain,
+			sample.ResolvedIP,
+			sample.IPFamily,
+			sample.Port,
+			sample.TCPRTTMs,
+			sample.TLSRTTMs,
+			sample.TotalRTTMs,
+			sample.Error,
+		); err != nil {
+			return fmt.Errorf("insert geodns sample: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit geodns tx: %w", err)
+	}
+	tx = nil
+	return nil
+}
+
+// QueryGeoDNSSamples retrieves GeoDNS samples matching the provided filter ordered by timestamp ascending.
+func (s *Store) QueryGeoDNSSamples(ctx context.Context, filter GeoDNSFilter) ([]probe.GeoDNSSample, error) {
+	var clauses []string
+	var args []any
+
+	if filter.Resolver != "" {
+		clauses = append(clauses, "resolver = ?")
+		args = append(args, filter.Resolver)
+	}
+	if filter.Protocol != "" {
+		clauses = append(clauses, "protocol = ?")
+		args = append(args, string(filter.Protocol))
+	}
+	if filter.Domain != "" {
+		clauses = append(clauses, "domain = ?")
+		args = append(args, filter.Domain)
+	}
+	if !filter.Since.IsZero() {
+		clauses = append(clauses, "timestamp >= ?")
+		args = append(args, filter.Since.UTC().UnixNano())
+	}
+	if !filter.Until.IsZero() {
+		clauses = append(clauses, "timestamp <= ?")
+		args = append(args, filter.Until.UTC().UnixNano())
+	}
+
+	query := "SELECT timestamp, resolver, protocol, domain, resolved_ip, ip_family, port, tcp_rtt_ms, tls_rtt_ms, total_rtt_ms, error FROM geodns_samples"
+	if len(clauses) > 0 {
+		query += " WHERE " + strings.Join(clauses, " AND ")
+	}
+	query += " ORDER BY timestamp ASC"
+	if filter.Limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, filter.Limit)
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query geodns samples: %w", err)
+	}
+	defer rows.Close()
+
+	var out []probe.GeoDNSSample
+	for rows.Next() {
+		var tsNano int64
+		var protoStr string
+		var sample probe.GeoDNSSample
+		if err := rows.Scan(
+			&tsNano,
+			&sample.Resolver,
+			&protoStr,
+			&sample.Domain,
+			&sample.ResolvedIP,
+			&sample.IPFamily,
+			&sample.Port,
+			&sample.TCPRTTMs,
+			&sample.TLSRTTMs,
+			&sample.TotalRTTMs,
+			&sample.Error,
+		); err != nil {
+			return nil, fmt.Errorf("scan geodns sample: %w", err)
+		}
+		sample.Timestamp = time.Unix(0, tsNano).UTC()
+		sample.Protocol = config.Protocol(protoStr)
+		out = append(out, sample)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate geodns samples: %w", err)
 	}
 	return out, nil
 }
