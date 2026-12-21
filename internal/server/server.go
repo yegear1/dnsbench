@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -14,6 +15,9 @@ import (
 	"github.com/ye-sandbox/dnsbench/internal/stats"
 	"github.com/ye-sandbox/dnsbench/internal/store"
 )
+
+//go:embed dashboard.html
+var dashboardHTML []byte
 
 // ReadStore defines the read-only queries served by the HTTP dashboard and API.
 type ReadStore interface {
@@ -64,7 +68,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handleIndex(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(dashboardHTML))
+	_, _ = w.Write(dashboardHTML)
 }
 
 func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
@@ -244,165 +248,3 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
-
-const dashboardHTML = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>dnsbench dashboard</title>
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #0f172a;
-      --card: #1e293b;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --border: #334155;
-      --accent: #38bdf8;
-    }
-    @media (prefers-color-scheme: light) {
-      :root {
-        --bg: #f8fafc;
-        --card: #ffffff;
-        --text: #0f172a;
-        --muted: #475569;
-        --border: #cbd5e1;
-        --accent: #0284c7;
-      }
-    }
-    body {
-      margin: 0;
-      padding: 24px;
-      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-    }
-    .wrap { max-width: 1120px; margin: 0 auto; }
-    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
-    h1 { margin: 0; font-size: 1.5rem; }
-    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    select, button {
-      background: var(--card);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-size: 0.9rem;
-    }
-    button { cursor: pointer; border-color: var(--accent); }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 16px;
-      margin-bottom: 20px;
-      overflow-x: auto;
-    }
-    .meta { color: var(--muted); font-size: 0.85rem; margin-bottom: 10px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th { color: var(--muted); font-weight: 600; }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <header>
-      <h1>dnsbench telemetry</h1>
-      <div class="controls">
-        <label>Window:
-          <select id="since">
-            <option value="1h">1h</option>
-            <option value="6h">6h</option>
-            <option value="24h" selected>24h</option>
-            <option value="168h">7d</option>
-          </select>
-        </label>
-        <button id="refresh" type="button">Refresh</button>
-      </div>
-    </header>
-
-    <section class="card">
-      <div class="meta" id="summary-meta">Loading summary...</div>
-      <table>
-        <thead>
-          <tr>
-            <th>Resolver</th><th>Protocol</th><th>Samples</th><th>Err%</th>
-            <th>p50 (ms)</th><th>p95 (ms)</th><th>p99 (ms)</th><th>Jitter (ms)</th>
-            <th>Peak p50</th><th>Off-Peak p50</th><th>Score</th>
-          </tr>
-        </thead>
-        <tbody id="summary-body"></tbody>
-      </table>
-    </section>
-
-    <section class="card">
-      <div class="meta">Recent GeoDNS / CDN Route Probes</div>
-      <table>
-        <thead>
-          <tr>
-            <th>Timestamp</th><th>Resolver</th><th>Domain</th><th>IP</th>
-            <th>Family</th><th>TCP (ms)</th><th>TLS (ms)</th><th>Total (ms)</th><th>Error</th>
-          </tr>
-        </thead>
-        <tbody id="geodns-body"></tbody>
-      </table>
-    </section>
-  </div>
-  <script>
-    async function load() {
-      const since = document.getElementById('since').value;
-      const [sumRes, geoRes] = await Promise.all([
-        fetch('/api/summary?since=' + encodeURIComponent(since)),
-        fetch('/api/geodns?since=' + encodeURIComponent(since) + '&limit=50')
-      ]);
-      const sum = await sumRes.json();
-      const geo = await geoRes.json();
-
-      document.getElementById('summary-meta').textContent =
-        'Total samples: ' + (sum.total_samples || 0) + ' | Window: ' + since;
-
-      const sb = document.getElementById('summary-body');
-      sb.innerHTML = '';
-      for (const g of (sum.groups || [])) {
-        const tr = document.createElement('tr');
-        const cells = [
-          g.resolver, g.protocol, g.overall.count,
-          (g.overall.error_rate * 100).toFixed(1) + '%',
-          g.overall.p50_ms.toFixed(2), g.overall.p95_ms.toFixed(2),
-          g.overall.p99_ms.toFixed(2), g.overall.jitter_ms.toFixed(2),
-          g.peak.p50_ms.toFixed(2), g.off_peak.p50_ms.toFixed(2),
-          g.composite_score.toFixed(2)
-        ];
-        for (const c of cells) {
-          const td = document.createElement('td');
-          td.textContent = c;
-          tr.appendChild(td);
-        }
-        sb.appendChild(tr);
-      }
-
-      const gb = document.getElementById('geodns-body');
-      gb.innerHTML = '';
-      for (const item of (geo || [])) {
-        const tr = document.createElement('tr');
-        const cells = [
-          item.timestamp, item.resolver, item.domain, item.resolved_ip,
-          item.ip_family, item.tcp_rtt_ms.toFixed(2), item.tls_rtt_ms.toFixed(2),
-          item.total_rtt_ms.toFixed(2), item.error || ''
-        ];
-        for (const c of cells) {
-          const td = document.createElement('td');
-          td.textContent = c;
-          tr.appendChild(td);
-        }
-        gb.appendChild(tr);
-      }
-    }
-    document.getElementById('refresh').addEventListener('click', load);
-    document.getElementById('since').addEventListener('change', load);
-    load();
-    setInterval(load, 15000);
-  </script>
-</body>
-</html>`

@@ -104,8 +104,24 @@ func TestServerEndpoints(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/", nil)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "dnsbench telemetry") {
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
 		t.Fatalf("unexpected index response: code=%d", rec.Code)
+	}
+	for _, needle := range []string{
+		"dnsbench telemetry",
+		"Resolver Ranking",
+		"HTTP End-to-End Breakdown",
+		"GeoDNS / CDN Routes",
+		"/api/http",
+		`id="protocol"`,
+		`id="profile"`,
+		`id="resolver"`,
+		`id="theme-toggle"`,
+	} {
+		if !strings.Contains(body, needle) {
+			t.Fatalf("index HTML missing %q", needle)
+		}
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/api/summary?resolver=cloudflare", nil)

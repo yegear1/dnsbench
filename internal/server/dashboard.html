@@ -1,0 +1,1833 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>dnsbench telemetry</title>
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem('dnsbench-theme');
+        if (stored === 'light' || stored === 'dark') {
+          document.documentElement.setAttribute('data-theme', stored);
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-canvas: oklch(0.155 0.012 230);
+      --bg-surface: oklch(0.195 0.014 230);
+      --bg-sunk: oklch(0.135 0.011 230);
+      --bg-hover: oklch(0.232 0.016 226);
+      --border: oklch(0.295 0.016 230);
+      --border-strong: oklch(0.40 0.02 225);
+
+      --text: oklch(0.945 0.008 230);
+      --text-secondary: oklch(0.785 0.015 228);
+      --text-muted: oklch(0.67 0.016 228);
+
+      --accent: oklch(0.74 0.135 205);
+      --accent-soft: oklch(0.275 0.045 205);
+      --accent-text: oklch(0.86 0.10 205);
+
+      --ok: oklch(0.74 0.14 155);
+      --ok-soft: oklch(0.255 0.045 155);
+      --ok-text: oklch(0.85 0.11 155);
+
+      --warn: oklch(0.80 0.14 78);
+      --warn-soft: oklch(0.275 0.05 78);
+      --warn-text: oklch(0.88 0.11 82);
+
+      --bad: oklch(0.72 0.165 25);
+      --bad-soft: oklch(0.27 0.055 25);
+      --bad-text: oklch(0.86 0.115 25);
+
+      --proto-udp-bg: oklch(0.27 0.045 205);
+      --proto-udp-fg: oklch(0.86 0.10 205);
+      --proto-tcp-bg: oklch(0.265 0.045 248);
+      --proto-tcp-fg: oklch(0.85 0.095 248);
+      --proto-dot-bg: oklch(0.255 0.045 158);
+      --proto-dot-fg: oklch(0.85 0.10 158);
+      --proto-doh-bg: oklch(0.275 0.048 78);
+      --proto-doh-fg: oklch(0.87 0.10 80);
+
+      --phase-dns: oklch(0.72 0.135 205);
+      --phase-tcp: oklch(0.72 0.125 248);
+      --phase-tls: oklch(0.74 0.13 155);
+      --phase-ttfb: oklch(0.79 0.135 78);
+      --phase-rest: oklch(0.56 0.025 230);
+
+      --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+      --radius: 8px;
+      --radius-sm: 6px;
+      --radius-pill: 999px;
+      --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) {
+        color-scheme: light;
+        --bg-canvas: oklch(0.968 0.005 225);
+        --bg-surface: oklch(0.992 0.003 225);
+        --bg-sunk: oklch(0.944 0.007 225);
+        --bg-hover: oklch(0.955 0.01 215);
+        --border: oklch(0.872 0.01 225);
+        --border-strong: oklch(0.75 0.015 225);
+
+        --text: oklch(0.19 0.016 235);
+        --text-secondary: oklch(0.36 0.02 232);
+        --text-muted: oklch(0.45 0.018 230);
+
+        --accent: oklch(0.49 0.13 215);
+        --accent-soft: oklch(0.925 0.032 210);
+        --accent-text: oklch(0.34 0.11 218);
+
+        --ok: oklch(0.46 0.13 155);
+        --ok-soft: oklch(0.935 0.035 155);
+        --ok-text: oklch(0.32 0.10 155);
+
+        --warn: oklch(0.50 0.13 70);
+        --warn-soft: oklch(0.945 0.045 80);
+        --warn-text: oklch(0.36 0.105 68);
+
+        --bad: oklch(0.49 0.17 25);
+        --bad-soft: oklch(0.94 0.045 25);
+        --bad-text: oklch(0.36 0.145 25);
+
+        --proto-udp-bg: oklch(0.925 0.032 210);
+        --proto-udp-fg: oklch(0.33 0.105 215);
+        --proto-tcp-bg: oklch(0.928 0.032 248);
+        --proto-tcp-fg: oklch(0.34 0.105 248);
+        --proto-dot-bg: oklch(0.932 0.035 158);
+        --proto-dot-fg: oklch(0.32 0.10 158);
+        --proto-doh-bg: oklch(0.942 0.045 80);
+        --proto-doh-fg: oklch(0.36 0.105 68);
+
+        --phase-dns: oklch(0.52 0.13 215);
+        --phase-tcp: oklch(0.53 0.125 248);
+        --phase-tls: oklch(0.50 0.125 155);
+        --phase-ttfb: oklch(0.60 0.14 72);
+        --phase-rest: oklch(0.68 0.02 230);
+      }
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-canvas: oklch(0.968 0.005 225);
+      --bg-surface: oklch(0.992 0.003 225);
+      --bg-sunk: oklch(0.944 0.007 225);
+      --bg-hover: oklch(0.955 0.01 215);
+      --border: oklch(0.872 0.01 225);
+      --border-strong: oklch(0.75 0.015 225);
+
+      --text: oklch(0.19 0.016 235);
+      --text-secondary: oklch(0.36 0.02 232);
+      --text-muted: oklch(0.45 0.018 230);
+
+      --accent: oklch(0.49 0.13 215);
+      --accent-soft: oklch(0.925 0.032 210);
+      --accent-text: oklch(0.34 0.11 218);
+
+      --ok: oklch(0.46 0.13 155);
+      --ok-soft: oklch(0.935 0.035 155);
+      --ok-text: oklch(0.32 0.10 155);
+
+      --warn: oklch(0.50 0.13 70);
+      --warn-soft: oklch(0.945 0.045 80);
+      --warn-text: oklch(0.36 0.105 68);
+
+      --bad: oklch(0.49 0.17 25);
+      --bad-soft: oklch(0.94 0.045 25);
+      --bad-text: oklch(0.36 0.145 25);
+
+      --proto-udp-bg: oklch(0.925 0.032 210);
+      --proto-udp-fg: oklch(0.33 0.105 215);
+      --proto-tcp-bg: oklch(0.928 0.032 248);
+      --proto-tcp-fg: oklch(0.34 0.105 248);
+      --proto-dot-bg: oklch(0.932 0.035 158);
+      --proto-dot-fg: oklch(0.32 0.10 158);
+      --proto-doh-bg: oklch(0.942 0.045 80);
+      --proto-doh-fg: oklch(0.36 0.105 68);
+
+      --phase-dns: oklch(0.52 0.13 215);
+      --phase-tcp: oklch(0.53 0.125 248);
+      --phase-tls: oklch(0.50 0.125 155);
+      --phase-ttfb: oklch(0.60 0.14 72);
+      --phase-rest: oklch(0.68 0.02 230);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg-canvas);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg-canvas);
+      color: var(--text);
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 8px;
+      background: var(--accent);
+      color: var(--bg-canvas);
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-weight: 600;
+      font-size: 0.875rem;
+      z-index: 50;
+      text-decoration: none;
+    }
+    .skip-link:focus {
+      left: 16px;
+    }
+
+    .shell {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+    }
+
+    /* Top utility bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-sm);
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      flex-shrink: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.375rem;
+      font-weight: 650;
+      letter-spacing: -0.018em;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .topnav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: 8px;
+    }
+
+    .topnav a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.875rem;
+      font-weight: 500;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+
+    .topnav a:hover {
+      background: var(--bg-hover);
+      color: var(--text);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .sync-status {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      margin-right: 4px;
+    }
+
+    /* Filter strip */
+    .filterbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 12px;
+      padding: 16px 0 20px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    select,
+    button {
+      font-family: var(--font-sans);
+      font-size: 0.875rem;
+      line-height: 1.2;
+      color: var(--text);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      min-height: 36px;
+      padding: 7px 11px;
+      transition: border-color 140ms var(--ease), background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+
+    select {
+      padding-right: 28px;
+      cursor: pointer;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    select:hover,
+    button:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background: var(--bg-hover);
+    }
+
+    button:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    button.primary {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-text);
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent);
+      color: var(--bg-canvas);
+    }
+
+    button.ghost {
+      background: transparent;
+      color: var(--text-secondary);
+      border-color: transparent;
+    }
+
+    button.ghost:hover:not(:disabled) {
+      background: var(--bg-hover);
+      color: var(--text);
+      border-color: transparent;
+    }
+
+    button[aria-pressed="true"] {
+      border-color: var(--accent);
+      color: var(--accent-text);
+      background: var(--accent-soft);
+    }
+
+    select:focus-visible,
+    button:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Alert banner */
+    .alert {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      margin-bottom: 20px;
+      border: 1px solid var(--bad);
+      border-radius: var(--radius);
+      background: var(--bad-soft);
+      color: var(--bad-text);
+      font-size: 0.875rem;
+    }
+
+    .alert[hidden] {
+      display: none;
+    }
+
+    /* KPI Strip: single container with 1px internal hairlines (no nested cards) */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 28px;
+    }
+
+    .kpi-cell {
+      background: var(--bg-surface);
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .kpi-label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .kpi-value {
+      font-size: 1.625rem;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kpi-value.tone-ok { color: var(--ok-text); }
+    .kpi-value.tone-warn { color: var(--warn-text); }
+    .kpi-value.tone-bad { color: var(--bad-text); }
+
+    .kpi-sub {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Data sections */
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 28px;
+      overflow: hidden;
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px 16px;
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 1.0625rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.3;
+    }
+
+    .panel-desc {
+      margin: 3px 0 0;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      max-width: 72ch;
+      text-wrap: pretty;
+    }
+
+    .panel-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .legend {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
+
+    .swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .swatch-tick {
+      width: 3px;
+      height: 11px;
+      border-radius: 1px;
+      background: var(--text);
+    }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+    }
+
+    thead th {
+      background: var(--bg-sunk);
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+
+    thead th.num,
+    tbody td.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-family: var(--font-mono);
+    }
+
+    .sort-btn {
+      min-height: 28px;
+      padding: 2px 4px;
+      margin: -2px -4px;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-size: 0.75rem;
+      font-weight: 600;
+      gap: 4px;
+    }
+
+    .sort-btn:hover:not(:disabled) {
+      background: transparent;
+      color: var(--text);
+    }
+
+    th[aria-sort="ascending"] .sort-btn,
+    th[aria-sort="descending"] .sort-btn {
+      color: var(--accent-text);
+    }
+
+    .sort-ind {
+      display: inline-block;
+      width: 10px;
+      text-align: center;
+      color: var(--accent-text);
+    }
+
+    tbody td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      white-space: nowrap;
+      color: var(--text);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    tbody tr:hover td {
+      background: var(--bg-hover);
+    }
+
+    .sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background: var(--bg-surface);
+    }
+
+    thead .sticky-col {
+      z-index: 2;
+      background: var(--bg-sunk);
+    }
+
+    tbody tr:hover .sticky-col {
+      background: var(--bg-hover);
+    }
+
+    .resolver-name {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .sub-tag {
+      display: inline-block;
+      margin-left: 6px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-weight: 400;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .muted {
+      color: var(--text-muted);
+    }
+
+    .domain-cell {
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .err-text {
+      color: var(--bad-text);
+      font-family: var(--font-mono);
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Pills & badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      line-height: 1.3;
+      letter-spacing: 0.02em;
+    }
+
+    .badge-udp { background: var(--proto-udp-bg); color: var(--proto-udp-fg); }
+    .badge-tcp { background: var(--proto-tcp-bg); color: var(--proto-tcp-fg); }
+    .badge-dot { background: var(--proto-dot-bg); color: var(--proto-dot-fg); }
+    .badge-doh { background: var(--proto-doh-bg); color: var(--proto-doh-fg); }
+    .badge-neutral { background: var(--bg-sunk); color: var(--text-secondary); }
+    .badge-ok { background: var(--ok-soft); color: var(--ok-text); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn-text); }
+    .badge-bad { background: var(--bad-soft); color: var(--bad-text); }
+
+    .tone-ok { color: var(--ok-text); }
+    .tone-warn { color: var(--warn-text); }
+    .tone-bad { color: var(--bad-text); }
+
+    /* Latency range bar */
+    .spread-cell {
+      min-width: 148px;
+    }
+
+    .spread-track {
+      position: relative;
+      height: 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-sunk);
+      width: 100%;
+    }
+
+    .spread-tail {
+      position: absolute;
+      top: 2px;
+      height: 4px;
+      border-radius: var(--radius-pill);
+      background: var(--border-strong);
+    }
+
+    .spread-core {
+      position: absolute;
+      top: 1px;
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background: var(--accent);
+    }
+
+    .spread-p50 {
+      position: absolute;
+      top: -2px;
+      width: 2px;
+      height: 12px;
+      border-radius: 1px;
+      background: var(--text);
+    }
+
+    /* Composite score bar */
+    .score-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      min-width: 104px;
+    }
+
+    .score-track {
+      width: 52px;
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-sunk);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .score-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+    }
+
+    .score-fill.tone-ok { background: var(--ok); }
+    .score-fill.tone-warn { background: var(--warn); }
+    .score-fill.tone-bad { background: var(--bad); }
+
+    /* Peak delta */
+    .peak-pair {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .delta-tag {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 500;
+    }
+
+    /* Stacked HTTP & GeoDNS phase bars */
+    .phase-cell {
+      min-width: 168px;
+    }
+
+    .phase-track {
+      display: flex;
+      align-items: stretch;
+      height: 8px;
+      width: 100%;
+      border-radius: var(--radius-pill);
+      background: var(--bg-sunk);
+      overflow: hidden;
+    }
+
+    .seg-dns { background: var(--phase-dns); }
+    .seg-tcp { background: var(--phase-tcp); }
+    .seg-tls { background: var(--phase-tls); }
+    .seg-ttfb { background: var(--phase-ttfb); }
+    .seg-rest { background: var(--phase-rest); }
+
+    /* Empty & loading state */
+    .empty-state {
+      padding: 36px 24px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+    }
+
+    .empty-state p {
+      margin: 6px auto 0;
+      max-width: 56ch;
+      color: var(--text-muted);
+      text-wrap: pretty;
+    }
+
+    .empty-title {
+      font-weight: 600;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .empty-state code {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-sunk);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.8125rem;
+      color: var(--accent-text);
+    }
+
+    /* Footer */
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 8px;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
+    .api-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .api-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-family: var(--font-mono);
+    }
+
+    .api-links a:hover {
+      color: var(--accent-text);
+      text-decoration: underline;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 960px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .topnav {
+        margin-left: 0;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .shell {
+        padding: 16px 14px 36px;
+      }
+      .kpi-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .kpi-cell {
+        padding: 12px 14px;
+      }
+      .kpi-value {
+        font-size: 1.375rem;
+      }
+      .panel-head {
+        padding: 14px 16px 12px;
+      }
+      select, button {
+        min-height: 40px;
+      }
+      .filterbar {
+        gap: 10px;
+      }
+      .field {
+        flex: 1 1 140px;
+      }
+      .field select {
+        width: 100%;
+      }
+      .topbar-actions {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .sync-status {
+        width: 100%;
+        margin-right: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to telemetry tables</a>
+
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1.5 9h2.5l2-5.5 3.5 9 2-3.5h3" />
+          </svg>
+        </span>
+        <h1>dnsbench telemetry</h1>
+        <nav class="topnav" aria-label="Dashboard sections">
+          <a href="#resolvers">Resolvers</a>
+          <a href="#http">HTTP</a>
+          <a href="#geodns">GeoDNS</a>
+        </nav>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="sync-status" id="sync-status" role="status" aria-live="polite">Initializing</span>
+        <button id="auto-toggle" type="button" aria-pressed="true">Auto 15s</button>
+        <button id="refresh" type="button" class="primary">Refresh</button>
+        <button id="theme-toggle" type="button" class="ghost" aria-label="Toggle color theme">Theme</button>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <section class="filterbar" aria-label="Telemetry filters">
+        <div class="field">
+          <label for="since">Window</label>
+          <select id="since">
+            <option value="1h">Last 1h</option>
+            <option value="6h">Last 6h</option>
+            <option value="24h" selected>Last 24h</option>
+            <option value="168h">Last 7d</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="protocol">Protocol</label>
+          <select id="protocol">
+            <option value="">All protocols</option>
+            <option value="udp">UDP</option>
+            <option value="tcp">TCP</option>
+            <option value="dot">DoT</option>
+            <option value="doh">DoH</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="profile">Domain profile</label>
+          <select id="profile">
+            <option value="">All profiles</option>
+            <option value="cached">Cached</option>
+            <option value="uncached">Uncached</option>
+            <option value="gaming">Gaming</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="resolver">Resolver</label>
+          <select id="resolver">
+            <option value="">All resolvers</option>
+          </select>
+        </div>
+
+        <button id="clear-filters" type="button" class="ghost" hidden>Clear filters</button>
+      </section>
+
+      <div id="error-banner" class="alert" role="alert" hidden>
+        <span id="error-message">Failed to load telemetry data.</span>
+        <button id="retry-btn" type="button">Retry</button>
+      </div>
+
+      <section class="kpi-grid" aria-label="Key telemetry metrics">
+        <div class="kpi-cell">
+          <span class="kpi-label">Total samples</span>
+          <span class="kpi-value" id="kpi-samples">0</span>
+          <span class="kpi-sub" id="kpi-samples-sub">Waiting for data</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">Top resolver</span>
+          <span class="kpi-value" id="kpi-best-resolver">None</span>
+          <span class="kpi-sub" id="kpi-best-sub">By composite score</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">Lowest median (p50)</span>
+          <span class="kpi-value" id="kpi-best-p50">0.00 ms</span>
+          <span class="kpi-sub" id="kpi-best-p50-sub">Direct wire RTT</span>
+        </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">Overall error rate</span>
+          <span class="kpi-value" id="kpi-error-rate">0.0%</span>
+          <span class="kpi-sub" id="kpi-error-sub">0 failed queries</span>
+        </div>
+      </section>
+
+      <section class="panel" id="resolvers" aria-labelledby="resolvers-heading">
+        <div class="panel-head">
+          <div>
+            <h2 id="resolvers-heading">Resolver Ranking</h2>
+            <p class="panel-desc">Weighted score from p50, p95, p99 latency, jitter, and squared reliability.</p>
+          </div>
+          <div class="panel-meta">
+            <div class="legend" aria-hidden="true">
+              <span class="legend-item"><span class="swatch-tick"></span>p50</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--accent)"></span>p50 to p95</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--border-strong)"></span>p95 to p99</span>
+            </div>
+            <span id="summary-meta">Loading summary</span>
+          </div>
+        </div>
+
+        <div class="table-wrap" id="summary-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="sticky-col" data-sort="resolver" aria-sort="none"><button type="button" class="sort-btn">Resolver<span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th data-sort="protocol" aria-sort="none"><button type="button" class="sort-btn">Protocol<span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th class="num" data-sort="count" aria-sort="none"><button type="button" class="sort-btn">Samples<span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th class="num" data-sort="error_rate" aria-sort="none"><button type="button" class="sort-btn">Error<span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th>Spread (ms)</th>
+                <th class="num" data-sort="p50" aria-sort="none"><button type="button" class="sort-btn">p50<span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th class="num" data-sort="p95" aria-sort="none"><button type="button" class="sort-btn">p95<span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th class="num" data-sort="p99" aria-sort="none"><button type="button" class="sort-btn">p99<span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th class="num" data-sort="jitter" aria-sort="none"><button type="button" class="sort-btn">Jitter<span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th class="num" data-sort="peak" aria-sort="none"><button type="button" class="sort-btn">Peak p50<span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th class="num" data-sort="offpeak" aria-sort="none"><button type="button" class="sort-btn">Off-peak<span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th class="num" data-sort="score" aria-sort="descending"><button type="button" class="sort-btn">Score<span class="sort-ind" aria-hidden="true">v</span></button></th>
+              </tr>
+            </thead>
+            <tbody id="summary-body"></tbody>
+          </table>
+        </div>
+        <div id="summary-empty" class="empty-state" hidden>
+          <p class="empty-title">No DNS probe samples in this window</p>
+          <p>Run a collection cycle against your resolvers or widen the lookback window above.</p>
+          <code>./bin/dnsbench run --once</code>
+        </div>
+      </section>
+
+      <section class="panel" id="http" aria-labelledby="http-heading">
+        <div class="panel-head">
+          <div>
+            <h2 id="http-heading">HTTP End-to-End Breakdown</h2>
+            <p class="panel-desc">Direct phase timings through each resolver without OS DNS caching.</p>
+          </div>
+          <div class="panel-meta">
+            <div class="legend" aria-hidden="true">
+              <span class="legend-item"><span class="swatch" style="background: var(--phase-dns)"></span>DNS</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--phase-tcp)"></span>TCP</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--phase-tls)"></span>TLS</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--phase-ttfb)"></span>TTFB</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--phase-rest)"></span>Body</span>
+            </div>
+            <span id="http-meta">Loading HTTP probes</span>
+          </div>
+        </div>
+
+        <div class="table-wrap" id="http-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="sticky-col">Time</th>
+                <th>Resolver</th>
+                <th>Domain</th>
+                <th>Resolved IP</th>
+                <th>Status</th>
+                <th>Phase timeline</th>
+                <th class="num">DNS</th>
+                <th class="num">TCP</th>
+                <th class="num">TLS</th>
+                <th class="num">TTFB</th>
+                <th class="num">Total</th>
+              </tr>
+            </thead>
+            <tbody id="http-body"></tbody>
+          </table>
+        </div>
+        <div id="http-empty" class="empty-state" hidden>
+          <p class="empty-title">No HTTP probe samples in this window</p>
+          <p>End-to-end HTTP/HTTPS timings appear here when target URLs are configured for probing.</p>
+        </div>
+      </section>
+
+      <section class="panel" id="geodns" aria-labelledby="geodns-heading">
+        <div class="panel-head">
+          <div>
+            <h2 id="geodns-heading">GeoDNS / CDN Routes</h2>
+            <p class="panel-desc">TCP and TLS latency to CDN or gaming IPs returned by each resolver.</p>
+          </div>
+          <div class="panel-meta">
+            <div class="legend" aria-hidden="true">
+              <span class="legend-item"><span class="swatch" style="background: var(--phase-tcp)"></span>TCP</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--phase-tls)"></span>TLS</span>
+            </div>
+            <span id="geodns-meta">Loading GeoDNS probes</span>
+          </div>
+        </div>
+
+        <div class="table-wrap" id="geodns-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="sticky-col">Time</th>
+                <th>Resolver</th>
+                <th>Domain</th>
+                <th>Resolved IP</th>
+                <th>Family</th>
+                <th>Route bar</th>
+                <th class="num">TCP</th>
+                <th class="num">TLS</th>
+                <th class="num">Total</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody id="geodns-body"></tbody>
+          </table>
+        </div>
+        <div id="geodns-empty" class="empty-state" hidden>
+          <p class="empty-title">No GeoDNS route probes in this window</p>
+          <p>GeoDNS samples appear once TCP/TLS route checks complete for your active resolvers.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span id="footer-window">Local SQLite telemetry console (WAL read-only)</span>
+      <nav class="api-links" aria-label="JSON API endpoints">
+        <a href="/api/health">/api/health</a>
+        <a href="/api/summary">/api/summary</a>
+        <a href="/api/http">/api/http</a>
+        <a href="/api/geodns">/api/geodns</a>
+      </nav>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var REFRESH_MS = 15000;
+      var state = {
+        autoRefresh: true,
+        timer: null,
+        inFlight: false,
+        sortKey: 'score',
+        sortDir: 'desc',
+        groups: [],
+        knownResolvers: new Set()
+      };
+
+      var el = {
+        since: document.getElementById('since'),
+        protocol: document.getElementById('protocol'),
+        profile: document.getElementById('profile'),
+        resolver: document.getElementById('resolver'),
+        clearFilters: document.getElementById('clear-filters'),
+        autoToggle: document.getElementById('auto-toggle'),
+        refresh: document.getElementById('refresh'),
+        themeToggle: document.getElementById('theme-toggle'),
+        syncStatus: document.getElementById('sync-status'),
+        errorBanner: document.getElementById('error-banner'),
+        errorMessage: document.getElementById('error-message'),
+        retryBtn: document.getElementById('retry-btn'),
+        kpiSamples: document.getElementById('kpi-samples'),
+        kpiSamplesSub: document.getElementById('kpi-samples-sub'),
+        kpiBestResolver: document.getElementById('kpi-best-resolver'),
+        kpiBestSub: document.getElementById('kpi-best-sub'),
+        kpiBestP50: document.getElementById('kpi-best-p50'),
+        kpiBestP50Sub: document.getElementById('kpi-best-p50-sub'),
+        kpiErrorRate: document.getElementById('kpi-error-rate'),
+        kpiErrorSub: document.getElementById('kpi-error-sub'),
+        summaryMeta: document.getElementById('summary-meta'),
+        summaryWrap: document.getElementById('summary-wrap'),
+        summaryBody: document.getElementById('summary-body'),
+        summaryEmpty: document.getElementById('summary-empty'),
+        httpMeta: document.getElementById('http-meta'),
+        httpWrap: document.getElementById('http-wrap'),
+        httpBody: document.getElementById('http-body'),
+        httpEmpty: document.getElementById('http-empty'),
+        geodnsMeta: document.getElementById('geodns-meta'),
+        geodnsWrap: document.getElementById('geodns-wrap'),
+        geodnsBody: document.getElementById('geodns-body'),
+        geodnsEmpty: document.getElementById('geodns-empty'),
+        footerWindow: document.getElementById('footer-window')
+      };
+
+      function getCurrentTheme() {
+        var explicit = document.documentElement.getAttribute('data-theme');
+        if (explicit === 'light' || explicit === 'dark') return explicit;
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      }
+
+      function syncThemeLabel() {
+        var current = getCurrentTheme();
+        var next = current === 'dark' ? 'light' : 'dark';
+        el.themeToggle.textContent = current === 'dark' ? 'Light mode' : 'Dark mode';
+        el.themeToggle.setAttribute('aria-label', 'Switch to ' + next + ' mode');
+      }
+
+      function toggleTheme() {
+        var next = getCurrentTheme() === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('dnsbench-theme', next); } catch (_) {}
+        syncThemeLabel();
+      }
+
+      function readFiltersFromURL() {
+        var params = new URLSearchParams(window.location.search);
+        var since = params.get('since');
+        if (since && Array.from(el.since.options).some(function (o) { return o.value === since; })) {
+          el.since.value = since;
+        }
+        var proto = params.get('protocol') || '';
+        if (Array.from(el.protocol.options).some(function (o) { return o.value === proto; })) {
+          el.protocol.value = proto;
+        }
+        var profile = params.get('profile') || '';
+        if (Array.from(el.profile.options).some(function (o) { return o.value === profile; })) {
+          el.profile.value = profile;
+        }
+        var resolver = params.get('resolver') || '';
+        if (resolver) {
+          ensureResolverOption(resolver);
+          el.resolver.value = resolver;
+        }
+        updateClearButton();
+      }
+
+      function writeFiltersToURL() {
+        var params = new URLSearchParams();
+        if (el.since.value !== '24h') params.set('since', el.since.value);
+        if (el.protocol.value) params.set('protocol', el.protocol.value);
+        if (el.profile.value) params.set('profile', el.profile.value);
+        if (el.resolver.value) params.set('resolver', el.resolver.value);
+        var qs = params.toString();
+        var nextURL = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash;
+        try { window.history.replaceState(null, '', nextURL); } catch (_) {}
+        updateClearButton();
+      }
+
+      function updateClearButton() {
+        var hasFilter = Boolean(el.protocol.value || el.profile.value || el.resolver.value);
+        el.clearFilters.hidden = !hasFilter;
+      }
+
+      function ensureResolverOption(name) {
+        if (!name || state.knownResolvers.has(name)) return;
+        state.knownResolvers.add(name);
+        var opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        el.resolver.appendChild(opt);
+      }
+
+      function syncResolverOptions(groups, httpRows, geoRows) {
+        var prev = el.resolver.value;
+        var names = [];
+        for (var i = 0; i < groups.length; i++) names.push(groups[i].resolver);
+        for (var j = 0; j < httpRows.length; j++) names.push(httpRows[j].resolver);
+        for (var k = 0; k < geoRows.length; k++) names.push(geoRows[k].resolver);
+        names.sort();
+        for (var n = 0; n < names.length; n++) ensureResolverOption(names[n]);
+        el.resolver.value = prev;
+      }
+
+      function makeEl(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      function fmtMs(val) {
+        if (typeof val !== 'number' || !isFinite(val)) return '0.00';
+        return val.toFixed(2);
+      }
+
+      function fmtRelative(iso) {
+        var dt = new Date(iso);
+        if (isNaN(dt.getTime())) return iso || '';
+        var diffSec = Math.round((Date.now() - dt.getTime()) / 1000);
+        if (diffSec < 5) return 'just now';
+        if (diffSec < 60) return diffSec + 's ago';
+        var diffMin = Math.round(diffSec / 60);
+        if (diffMin < 60) return diffMin + 'm ago';
+        var diffHr = Math.round(diffMin / 60);
+        if (diffHr < 48) return diffHr + 'h ago';
+        return Math.round(diffHr / 24) + 'd ago';
+      }
+
+      function fmtClock(date) {
+        return date.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+
+      function protoBadge(proto) {
+        var p = String(proto || '').toLowerCase();
+        var cls = 'badge ';
+        if (p === 'udp') cls += 'badge-udp';
+        else if (p === 'tcp') cls += 'badge-tcp';
+        else if (p === 'dot') cls += 'badge-dot';
+        else if (p === 'doh') cls += 'badge-doh';
+        else cls += 'badge-neutral';
+        var label = p === 'dot' ? 'DoT' : p === 'doh' ? 'DoH' : p.toUpperCase() || 'N/A';
+        return makeEl('span', cls, label);
+      }
+
+      function scoreTone(score) {
+        if (score >= 80) return 'tone-ok';
+        if (score >= 60) return 'tone-warn';
+        return 'tone-bad';
+      }
+
+      function errTone(rate) {
+        if (rate <= 0) return 'muted';
+        if (rate < 0.02) return 'tone-warn';
+        return 'tone-bad';
+      }
+
+      function buildQuery(extra) {
+        var params = new URLSearchParams();
+        params.set('since', el.since.value);
+        if (el.resolver.value) params.set('resolver', el.resolver.value);
+        if (extra.includeProtocol && el.protocol.value) params.set('protocol', el.protocol.value);
+        if (extra.includeProfile && el.profile.value) params.set('profile', el.profile.value);
+        if (extra.limit) params.set('limit', String(extra.limit));
+        return params.toString();
+      }
+
+      function sortValue(g, key) {
+        switch (key) {
+          case 'resolver': return String(g.resolver || '').toLowerCase();
+          case 'protocol': return String(g.protocol || '').toLowerCase();
+          case 'count': return g.overall ? g.overall.count : 0;
+          case 'error_rate': return g.overall ? g.overall.error_rate : 0;
+          case 'p50': return g.overall ? g.overall.p50_ms : 0;
+          case 'p95': return g.overall ? g.overall.p95_ms : 0;
+          case 'p99': return g.overall ? g.overall.p99_ms : 0;
+          case 'jitter': return g.overall ? g.overall.jitter_ms : 0;
+          case 'peak': return g.peak ? g.peak.p50_ms : 0;
+          case 'offpeak': return g.off_peak ? g.off_peak.p50_ms : 0;
+          case 'score':
+          default: return g.composite_score || 0;
+        }
+      }
+
+      function updateSortHeaders() {
+        var ths = document.querySelectorAll('th[data-sort]');
+        ths.forEach(function (th) {
+          var key = th.getAttribute('data-sort');
+          var ind = th.querySelector('.sort-ind');
+          if (key === state.sortKey) {
+            th.setAttribute('aria-sort', state.sortDir === 'asc' ? 'ascending' : 'descending');
+            if (ind) ind.textContent = state.sortDir === 'asc' ? '^' : 'v';
+          } else {
+            th.setAttribute('aria-sort', 'none');
+            if (ind) ind.textContent = '';
+          }
+        });
+      }
+
+      function renderKPIs(totalSamples, groups) {
+        el.kpiSamples.textContent = Number(totalSamples || 0).toLocaleString();
+        el.kpiSamplesSub.textContent = groups.length + (groups.length === 1 ? ' resolver pair' : ' resolver pairs') + ' in ' + el.since.value;
+
+        if (!groups.length) {
+          el.kpiBestResolver.textContent = 'None';
+          el.kpiBestSub.textContent = 'By composite score';
+          el.kpiBestP50.textContent = '0.00 ms';
+          el.kpiBestP50Sub.textContent = 'Direct wire RTT';
+          el.kpiErrorRate.textContent = '0.0%';
+          el.kpiErrorRate.className = 'kpi-value';
+          el.kpiErrorSub.textContent = '0 failed queries';
+          return;
+        }
+
+        var topScore = groups.reduce(function (best, g) {
+          return (!best || g.composite_score > best.composite_score) ? g : best;
+        }, null);
+        el.kpiBestResolver.textContent = topScore.resolver;
+        el.kpiBestSub.textContent = 'Score ' + topScore.composite_score.toFixed(1) + ' (' + String(topScore.protocol).toUpperCase() + ')';
+
+        var validGroups = groups.filter(function (g) { return g.overall && g.overall.success_count > 0; });
+        if (!validGroups.length) {
+          validGroups = groups.filter(function (g) { return g.overall && g.overall.p50_ms > 0; });
+        }
+        if (validGroups.length) {
+          var fastest = validGroups.reduce(function (best, g) {
+            return (!best || g.overall.p50_ms < best.overall.p50_ms) ? g : best;
+          }, null);
+          el.kpiBestP50.textContent = fmtMs(fastest.overall.p50_ms) + ' ms';
+          el.kpiBestP50Sub.textContent = fastest.resolver + ' (' + String(fastest.protocol).toUpperCase() + ')';
+        } else {
+          el.kpiBestP50.textContent = '0.00 ms';
+          el.kpiBestP50Sub.textContent = 'No successful probes';
+        }
+
+        var totalCount = 0;
+        var totalErr = 0;
+        for (var i = 0; i < groups.length; i++) {
+          var o = groups[i].overall || {};
+          var cnt = o.count || 0;
+          totalCount += cnt;
+          if (typeof o.error_count === 'number') {
+            totalErr += o.error_count;
+          } else {
+            totalErr += Math.round((o.error_rate || 0) * cnt);
+          }
+        }
+        var rate = totalCount > 0 ? totalErr / totalCount : 0;
+        el.kpiErrorRate.textContent = (rate * 100).toFixed(rate > 0 && rate < 0.01 ? 2 : 1) + '%';
+        el.kpiErrorRate.className = 'kpi-value' + (rate >= 0.02 ? ' tone-bad' : rate > 0 ? ' tone-warn' : ' tone-ok');
+        el.kpiErrorSub.textContent = totalErr.toLocaleString() + (totalErr === 1 ? ' failed query' : ' failed queries');
+      }
+
+      function renderSummary() {
+        var groups = state.groups.slice();
+        if (!groups.length) {
+          el.summaryWrap.hidden = true;
+          el.summaryEmpty.hidden = false;
+          el.summaryMeta.textContent = '0 pairs';
+          return;
+        }
+        el.summaryWrap.hidden = false;
+        el.summaryEmpty.hidden = true;
+        el.summaryMeta.textContent = groups.length + (groups.length === 1 ? ' pair' : ' pairs');
+
+        groups.sort(function (a, b) {
+          var av = sortValue(a, state.sortKey);
+          var bv = sortValue(b, state.sortKey);
+          var cmp = typeof av === 'string' ? av.localeCompare(bv) : (av - bv);
+          return state.sortDir === 'asc' ? cmp : -cmp;
+        });
+
+        var maxP99 = 1;
+        for (var i = 0; i < groups.length; i++) {
+          var p99 = groups[i].overall ? groups[i].overall.p99_ms : 0;
+          if (p99 > maxP99) maxP99 = p99;
+        }
+
+        var frag = document.createDocumentFragment();
+        for (var r = 0; r < groups.length; r++) {
+          var g = groups[r];
+          var o = g.overall || {};
+          var pk = g.peak || {};
+          var op = g.off_peak || {};
+          var tr = document.createElement('tr');
+
+          // Sticky resolver cell
+          var tdRes = makeEl('td', 'sticky-col');
+          tdRes.appendChild(makeEl('span', 'resolver-name', g.resolver));
+          if (g.cold_tls_count > 0) {
+            var cold = makeEl('span', 'sub-tag', 'cold:' + g.cold_tls_count);
+            cold.title = g.cold_tls_count + ' cold TLS handshake samples';
+            tdRes.appendChild(cold);
+          }
+          tr.appendChild(tdRes);
+
+          var tdProto = makeEl('td');
+          tdProto.appendChild(protoBadge(g.protocol));
+          tr.appendChild(tdProto);
+
+          tr.appendChild(makeEl('td', 'num', Number(o.count || 0).toLocaleString()));
+
+          var errRate = o.error_rate || 0;
+          var tdErr = makeEl('td', 'num ' + errTone(errRate), (errRate * 100).toFixed(1) + '%');
+          tr.appendChild(tdErr);
+
+          // Latency spread bar (p50 tick, p50->p95 bar, p95->p99 tail)
+          var tdSpread = makeEl('td', 'spread-cell');
+          var track = makeEl('div', 'spread-track');
+          var p50Pct = Math.min(100, Math.max(0, ((o.p50_ms || 0) / maxP99) * 100));
+          var p95Pct = Math.min(100, Math.max(p50Pct, ((o.p95_ms || 0) / maxP99) * 100));
+          var p99Pct = Math.min(100, Math.max(p95Pct, ((o.p99_ms || 0) / maxP99) * 100));
+          var tail = makeEl('div', 'spread-tail');
+          tail.style.left = p95Pct.toFixed(1) + '%';
+          tail.style.width = Math.max(0, p99Pct - p95Pct).toFixed(1) + '%';
+          var core = makeEl('div', 'spread-core');
+          core.style.left = p50Pct.toFixed(1) + '%';
+          core.style.width = Math.max(1.5, p95Pct - p50Pct).toFixed(1) + '%';
+          var tick = makeEl('div', 'spread-p50');
+          tick.style.left = Math.max(0, Math.min(98.5, p50Pct)).toFixed(1) + '%';
+          track.title = 'p50 ' + fmtMs(o.p50_ms) + ' ms, p95 ' + fmtMs(o.p95_ms) + ' ms, p99 ' + fmtMs(o.p99_ms) + ' ms';
+          track.appendChild(tail);
+          track.appendChild(core);
+          track.appendChild(tick);
+          tdSpread.appendChild(track);
+          tr.appendChild(tdSpread);
+
+          tr.appendChild(makeEl('td', 'num', fmtMs(o.p50_ms)));
+          tr.appendChild(makeEl('td', 'num', fmtMs(o.p95_ms)));
+          tr.appendChild(makeEl('td', 'num', fmtMs(o.p99_ms)));
+          tr.appendChild(makeEl('td', 'num', fmtMs(o.jitter_ms)));
+
+          // Peak p50 with delta vs off-peak
+          var tdPeak = makeEl('td', 'num');
+          var peakVal = pk.p50_ms || 0;
+          var offVal = op.p50_ms || 0;
+          var pair = makeEl('span', 'peak-pair');
+          pair.appendChild(document.createTextNode(fmtMs(peakVal)));
+          if (peakVal > 0 && offVal > 0) {
+            var deltaPct = ((peakVal - offVal) / offVal) * 100;
+            if (Math.abs(deltaPct) >= 5) {
+              var sign = deltaPct > 0 ? '+' : '';
+              var dCls = deltaPct >= 15 ? 'delta-tag tone-warn' : 'delta-tag muted';
+              pair.appendChild(makeEl('span', dCls, sign + deltaPct.toFixed(0) + '%'));
+            }
+          }
+          tdPeak.appendChild(pair);
+          tr.appendChild(tdPeak);
+
+          tr.appendChild(makeEl('td', 'num', fmtMs(offVal)));
+
+          // Composite score bar
+          var score = g.composite_score || 0;
+          var tone = scoreTone(score);
+          var tdScore = makeEl('td', 'num');
+          var sw = makeEl('span', 'score-wrap');
+          var sTrack = makeEl('span', 'score-track');
+          var sFill = makeEl('span', 'score-fill ' + tone);
+          sFill.style.width = Math.max(0, Math.min(100, score)).toFixed(1) + '%';
+          sTrack.appendChild(sFill);
+          sw.appendChild(sTrack);
+          sw.appendChild(makeEl('span', tone, score.toFixed(1)));
+          tdScore.appendChild(sw);
+          tr.appendChild(tdScore);
+
+          frag.appendChild(tr);
+        }
+
+        el.summaryBody.replaceChildren(frag);
+        updateSortHeaders();
+      }
+
+      function renderHTTP(rows) {
+        var list = Array.isArray(rows) ? rows : [];
+        if (el.protocol.value) {
+          var targetProto = el.protocol.value.toLowerCase();
+          list = list.filter(function (item) {
+            return String(item.protocol || '').toLowerCase() === targetProto;
+          });
+        }
+
+        if (!list.length) {
+          el.httpWrap.hidden = true;
+          el.httpEmpty.hidden = false;
+          el.httpMeta.textContent = '0 probes';
+          return;
+        }
+        el.httpWrap.hidden = false;
+        el.httpEmpty.hidden = true;
+        var errCount = list.filter(function (r) { return Boolean(r.error); }).length;
+        el.httpMeta.textContent = list.length + (list.length === 1 ? ' probe' : ' probes') + (errCount ? ' (' + errCount + ' err)' : '');
+
+        var maxTotal = 1;
+        for (var i = 0; i < list.length; i++) {
+          if ((list[i].total_ms || 0) > maxTotal) maxTotal = list[i].total_ms;
+        }
+
+        var frag = document.createDocumentFragment();
+        for (var r = 0; r < list.length; r++) {
+          var item = list[r];
+          var tr = document.createElement('tr');
+
+          var tdTime = makeEl('td', 'sticky-col mono muted', fmtRelative(item.timestamp));
+          tdTime.title = item.timestamp || '';
+          tr.appendChild(tdTime);
+
+          var tdRes = makeEl('td');
+          tdRes.appendChild(makeEl('span', 'resolver-name', item.resolver));
+          if (item.protocol) {
+            var sp = makeEl('span', 'sub-tag', String(item.protocol).toUpperCase());
+            tdRes.appendChild(sp);
+          }
+          tr.appendChild(tdRes);
+
+          var tdDom = makeEl('td', 'domain-cell', item.domain || '');
+          tdDom.title = item.url || item.domain || '';
+          tr.appendChild(tdDom);
+
+          tr.appendChild(makeEl('td', 'mono muted', item.resolved_ip || 'none'));
+
+          var tdStatus = makeEl('td');
+          if (item.error) {
+            var errBadge = makeEl('span', 'badge badge-bad', 'ERR');
+            errBadge.title = item.error;
+            tdStatus.appendChild(errBadge);
+          } else {
+            var code = item.status_code || 0;
+            var sCls = code >= 200 && code < 300 ? 'badge badge-ok'
+              : code >= 300 && code < 400 ? 'badge badge-neutral'
+              : code >= 400 && code < 500 ? 'badge badge-warn'
+              : code >= 500 ? 'badge badge-bad' : 'badge badge-neutral';
+            tdStatus.appendChild(makeEl('span', sCls, code ? String(code) : 'N/A'));
+          }
+          tr.appendChild(tdStatus);
+
+          var tdBar = makeEl('td', 'phase-cell');
+          var track = makeEl('div', 'phase-track');
+          var dns = Math.max(0, item.dns_ms || 0);
+          var tcp = Math.max(0, item.tcp_ms || 0);
+          var tls = Math.max(0, item.tls_ms || 0);
+          var ttfb = Math.max(0, item.ttfb_ms || 0);
+          var total = Math.max(0, item.total_ms || 0);
+          var rest = Math.max(0, total - (dns + tcp + tls + ttfb));
+          track.title = 'DNS ' + fmtMs(dns) + ' | TCP ' + fmtMs(tcp) + ' | TLS ' + fmtMs(tls) + ' | TTFB ' + fmtMs(ttfb) + ' | Total ' + fmtMs(total) + ' ms';
+          var parts = [
+            ['seg-dns', dns],
+            ['seg-tcp', tcp],
+            ['seg-tls', tls],
+            ['seg-ttfb', ttfb],
+            ['seg-rest', rest]
+          ];
+          for (var p = 0; p < parts.length; p++) {
+            if (parts[p][1] > 0) {
+              var seg = makeEl('div', parts[p][0]);
+              seg.style.width = ((parts[p][1] / maxTotal) * 100).toFixed(2) + '%';
+              track.appendChild(seg);
+            }
+          }
+          tdBar.appendChild(track);
+          tr.appendChild(tdBar);
+
+          tr.appendChild(makeEl('td', 'num', fmtMs(dns)));
+          tr.appendChild(makeEl('td', 'num', fmtMs(tcp)));
+          tr.appendChild(makeEl('td', 'num', fmtMs(tls)));
+          tr.appendChild(makeEl('td', 'num', fmtMs(ttfb)));
+          tr.appendChild(makeEl('td', 'num', fmtMs(total)));
+
+          frag.appendChild(tr);
+        }
+        el.httpBody.replaceChildren(frag);
+      }
+
+      function renderGeoDNS(rows) {
+        var list = Array.isArray(rows) ? rows : [];
+        if (!list.length) {
+          el.geodnsWrap.hidden = true;
+          el.geodnsEmpty.hidden = false;
+          el.geodnsMeta.textContent = '0 probes';
+          return;
+        }
+        el.geodnsWrap.hidden = false;
+        el.geodnsEmpty.hidden = true;
+        var errCount = list.filter(function (r) { return Boolean(r.error); }).length;
+        el.geodnsMeta.textContent = list.length + (list.length === 1 ? ' probe' : ' probes') + (errCount ? ' (' + errCount + ' err)' : '');
+
+        var maxTotal = 1;
+        for (var i = 0; i < list.length; i++) {
+          if ((list[i].total_rtt_ms || 0) > maxTotal) maxTotal = list[i].total_rtt_ms;
+        }
+
+        var frag = document.createDocumentFragment();
+        for (var r = 0; r < list.length; r++) {
+          var item = list[r];
+          var tr = document.createElement('tr');
+
+          var tdTime = makeEl('td', 'sticky-col mono muted', fmtRelative(item.timestamp));
+          tdTime.title = item.timestamp || '';
+          tr.appendChild(tdTime);
+
+          var tdRes = makeEl('td');
+          tdRes.appendChild(makeEl('span', 'resolver-name', item.resolver));
+          if (item.protocol) {
+            tdRes.appendChild(makeEl('span', 'sub-tag', String(item.protocol).toUpperCase()));
+          }
+          tr.appendChild(tdRes);
+
+          tr.appendChild(makeEl('td', 'domain-cell', item.domain || ''));
+          tr.appendChild(makeEl('td', 'mono muted', item.resolved_ip || 'none'));
+
+          var fam = String(item.ip_family || '').toUpperCase() || 'N/A';
+          var tdFam = makeEl('td');
+          tdFam.appendChild(makeEl('span', 'badge badge-neutral', fam));
+          tr.appendChild(tdFam);
+
+          var tdBar = makeEl('td', 'phase-cell');
+          var track = makeEl('div', 'phase-track');
+          var tcp = Math.max(0, item.tcp_rtt_ms || 0);
+          var tls = Math.max(0, item.tls_rtt_ms || 0);
+          track.title = 'TCP ' + fmtMs(tcp) + ' | TLS ' + fmtMs(tls) + ' | Total ' + fmtMs(item.total_rtt_ms) + ' ms';
+          if (tcp > 0) {
+            var sTcp = makeEl('div', 'seg-tcp');
+            sTcp.style.width = ((tcp / maxTotal) * 100).toFixed(2) + '%';
+            track.appendChild(sTcp);
+          }
+          if (tls > 0) {
+            var sTls = makeEl('div', 'seg-tls');
+            sTls.style.width = ((tls / maxTotal) * 100).toFixed(2) + '%';
+            track.appendChild(sTls);
+          }
+          tdBar.appendChild(track);
+          tr.appendChild(tdBar);
+
+          tr.appendChild(makeEl('td', 'num', fmtMs(tcp)));
+          tr.appendChild(makeEl('td', 'num', fmtMs(tls)));
+          tr.appendChild(makeEl('td', 'num', fmtMs(item.total_rtt_ms)));
+
+          if (item.error) {
+            var tdErr = makeEl('td', 'err-text', item.error);
+            tdErr.title = item.error;
+            tr.appendChild(tdErr);
+          } else {
+            var tdOk = makeEl('td');
+            tdOk.appendChild(makeEl('span', 'badge badge-ok', 'OK'));
+            tr.appendChild(tdOk);
+          }
+
+          frag.appendChild(tr);
+        }
+        el.geodnsBody.replaceChildren(frag);
+      }
+
+      async function fetchJSON(url) {
+        var res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) {
+          throw new Error(url + ' returned HTTP ' + res.status);
+        }
+        return res.json();
+      }
+
+      async function load() {
+        if (state.inFlight) return;
+        state.inFlight = true;
+        el.refresh.disabled = true;
+        el.refresh.textContent = 'Refreshing';
+        el.syncStatus.textContent = 'Syncing';
+
+        try {
+          var sumUrl = '/api/summary?' + buildQuery({ includeProtocol: true, includeProfile: true });
+          var geoUrl = '/api/geodns?' + buildQuery({ includeProtocol: true, limit: 50 });
+          var httpUrl = '/api/http?' + buildQuery({ limit: 50 });
+
+          var results = await Promise.all([
+            fetchJSON(sumUrl),
+            fetchJSON(geoUrl),
+            fetchJSON(httpUrl)
+          ]);
+
+          var sum = results[0] || { total_samples: 0, groups: [] };
+          var geo = Array.isArray(results[1]) ? results[1] : [];
+          var httpRows = Array.isArray(results[2]) ? results[2] : [];
+
+          state.groups = Array.isArray(sum.groups) ? sum.groups : [];
+          syncResolverOptions(state.groups, httpRows, geo);
+          renderKPIs(sum.total_samples || 0, state.groups);
+          renderSummary();
+          renderHTTP(httpRows);
+          renderGeoDNS(geo);
+
+          el.errorBanner.hidden = true;
+          el.syncStatus.textContent = 'Updated ' + fmtClock(new Date());
+          el.footerWindow.textContent = 'Window: ' + el.since.value + ' | Auto-refresh: ' + (state.autoRefresh ? '15s' : 'paused');
+        } catch (err) {
+          el.errorMessage.textContent = 'Unable to refresh telemetry: ' + (err && err.message ? err.message : 'network error');
+          el.errorBanner.hidden = false;
+          el.syncStatus.textContent = 'Sync failed';
+        } finally {
+          state.inFlight = false;
+          el.refresh.disabled = false;
+          el.refresh.textContent = 'Refresh';
+        }
+      }
+
+      function schedule() {
+        if (state.timer) {
+          clearInterval(state.timer);
+          state.timer = null;
+        }
+        if (state.autoRefresh) {
+          state.timer = setInterval(load, REFRESH_MS);
+        }
+      }
+
+      function bindEvents() {
+        el.refresh.addEventListener('click', load);
+        el.retryBtn.addEventListener('click', load);
+        el.themeToggle.addEventListener('click', toggleTheme);
+
+        el.autoToggle.addEventListener('click', function () {
+          state.autoRefresh = !state.autoRefresh;
+          el.autoToggle.setAttribute('aria-pressed', String(state.autoRefresh));
+          el.autoToggle.textContent = state.autoRefresh ? 'Auto 15s' : 'Paused';
+          el.footerWindow.textContent = 'Window: ' + el.since.value + ' | Auto-refresh: ' + (state.autoRefresh ? '15s' : 'paused');
+          schedule();
+        });
+
+        [el.since, el.protocol, el.profile, el.resolver].forEach(function (input) {
+          input.addEventListener('change', function () {
+            writeFiltersToURL();
+            load();
+          });
+        });
+
+        el.clearFilters.addEventListener('click', function () {
+          el.protocol.value = '';
+          el.profile.value = '';
+          el.resolver.value = '';
+          writeFiltersToURL();
+          load();
+        });
+
+        document.querySelectorAll('th[data-sort] .sort-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var key = btn.parentElement.getAttribute('data-sort');
+            if (state.sortKey === key) {
+              state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+              state.sortKey = key;
+              state.sortDir = (key === 'resolver' || key === 'protocol' || key === 'p50' || key === 'p95' || key === 'p99' || key === 'jitter' || key === 'error_rate') ? 'asc' : 'desc';
+            }
+            renderSummary();
+          });
+        });
+
+        if (window.matchMedia) {
+          window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', syncThemeLabel);
+        }
+      }
+
+      readFiltersFromURL();
+      syncThemeLabel();
+      bindEvents();
+      load();
+      schedule();
+    })();
+  </script>
+</body>
+</html>
