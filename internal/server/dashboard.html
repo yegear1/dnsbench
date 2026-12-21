@@ -164,6 +164,10 @@
       box-sizing: border-box;
     }
 
+    [hidden] {
+      display: none !important;
+    }
+
     html {
       scroll-behavior: smooth;
       background: var(--bg-canvas);
@@ -217,8 +221,9 @@
 
     .brand {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 10px;
+      gap: 6px 10px;
       min-width: 0;
     }
 
@@ -727,6 +732,7 @@
     }
 
     .score-track {
+      display: block;
       width: 52px;
       height: 6px;
       border-radius: var(--radius-pill);
@@ -736,6 +742,7 @@
     }
 
     .score-fill {
+      display: block;
       height: 100%;
       border-radius: var(--radius-pill);
     }
@@ -864,6 +871,17 @@
     @media (max-width: 640px) {
       .shell {
         padding: 16px 14px 36px;
+      }
+      .brand {
+        width: 100%;
+      }
+      .topnav {
+        width: 100%;
+        margin-left: 0;
+        gap: 2px;
+      }
+      .topnav a {
+        padding: 6px 8px;
       }
       .kpi-grid {
         grid-template-columns: 1fr 1fr;
